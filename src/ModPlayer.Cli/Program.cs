@@ -1,7 +1,7 @@
 ﻿using ModPlayer.SongLoaders;
 using NAudio.Wave;
 
-namespace ModPlayer;
+namespace ModPlayer.Cli;
 
 public sealed class Program
 {
@@ -84,7 +84,7 @@ public sealed class Program
         modPlayer.SetEqualizerGain(2, -6.0f);
         modPlayer.SetEqualizerGain(3, 12.0f);
         modPlayer.SetEqualizerGain(4, 19.0f);
-        modPlayer.Equalizer!.IsActive = false;
+        modPlayer.EqualizerEnabled = false;
         SongTools.WriteInstrumentsToFiles(song, OutputDirectory);
         //modPlayer.JumpToOrder(80);
         // modPlayer.TurnOnOffAllChannels(false);
@@ -106,17 +106,17 @@ public sealed class Program
 
         // A loop that runs until Ctrl+C is caught
         while (!cancellationToken.IsCancellationRequested)
-            if (modPlayer.NumberOfBands > 0 && modPlayer.Equalizer is not null && Console.KeyAvailable)
+            if (modPlayer.EqualizerBandsCount > 0 && Console.KeyAvailable)
             {
                 var key = Console.ReadKey(true).Key;
                 if (key == ConsoleKey.Tab)
                 {
                     // Přepnutí stavu ekvalizéru
-                    modPlayer.Equalizer.IsActive = !modPlayer.Equalizer.IsActive;
-                    Console.WriteLine($"Equalizer {(modPlayer.Equalizer.IsActive ? "enabled" : "disabled")}");
+                    modPlayer.EqualizerEnabled = !modPlayer.EqualizerEnabled;
+                    Console.WriteLine($"Equalizer {(modPlayer.EqualizerEnabled ? "enabled" : "disabled")}");
                 }
 
-                if (modPlayer.Equalizer.IsActive is false)
+                if (modPlayer.EqualizerEnabled is false)
                 {
                     // Pokud je ekvalizér zakázán, neprovádíme žádné změny
                     Thread.Sleep(100);

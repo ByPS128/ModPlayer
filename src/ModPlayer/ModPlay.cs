@@ -116,6 +116,47 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     }
 
     /// <summary>
+    ///     Počet pásem ekvalizéru; 0, dokud ho <see cref="SetEqualizer" /> nezaloží.
+    /// </summary>
+    public int EqualizerBandsCount => Equalizer?.BandsCount ?? 0;
+
+    /// <summary>
+    ///     Zapnutí ekvalizéru. Bez založeného ekvalizéru je vždy vypnutý a zápis se ignoruje.
+    /// </summary>
+    public bool EqualizerEnabled
+    {
+        get => Equalizer?.IsActive ?? false;
+        set
+        {
+            if (Equalizer is not null)
+            {
+                Equalizer.IsActive = value;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Zisk pásma ekvalizéru v dB.
+    /// </summary>
+    public float GetEqualizerGain(int bandIndex)
+    {
+        return GetEqualizer().GetGain(bandIndex);
+    }
+
+    /// <summary>
+    ///     Střední frekvence pásma ekvalizéru v Hz.
+    /// </summary>
+    public float GetEqualizerBandFrequency(int bandIndex)
+    {
+        return GetEqualizer().GetBandFrequency(bandIndex);
+    }
+
+    private Equalizer GetEqualizer()
+    {
+        return Equalizer ?? throw new InvalidOperationException("The equalizer has not been set up, call SetEqualizer first.");
+    }
+
+    /// <summary>
     ///     NAudio will call this function when it needs more data to play
     /// </summary>
     /// <param name="buffer">Buffer into which we will write audio data</param>
