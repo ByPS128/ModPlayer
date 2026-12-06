@@ -19,8 +19,9 @@ NAudio. Účel, historie a reference pro ladění efektů: `README.md`.
   `tests-benchmarks/`; výsledky před změnou a po ní patří do ADR.
 - **ADR:** dodané změny a rozhodnutí se zapisují do `docs/ADR/`, pravidla jsou v `docs/ADR/README.md`.
 - **Plány** rozdělané práce leží v `docs/plans/` do dokončení; na začátku práce je projdi.
-- **Testovací skladby** leží v `src/ModPlayer/Mods/` a `src/ModPlayer/Mods/TestFiles/<formát>/`. Každá nová skladba
-  potřebuje v `ModPlayer.csproj` položku s `CopyToOutputDirectory`, jinak ji `Program` nenajde.
+- **Testovací skladby** leží v `src/ModPlayer/Mods/` a `src/ModPlayer/Mods/TestFiles/<formát>/`. Do výstupu se
+  kopíruje celá složka (pravidlo v `ModPlayer.csproj`) kromě `.url`, `.mp3`, `.wav` a `.zip`, nová skladba nic
+  dalšího nepotřebuje.
 - Nové soubory `.md` mimo `docs/ADR/` registruj v `src/ModPlayer.sln` (složka `SolutionItems`), ADR ne.
 
 ## Build, test, benchmark
@@ -28,12 +29,21 @@ NAudio. Účel, historie a reference pro ladění efektů: `README.md`.
 ```bash
 dotnet build src/ModPlayer.sln
 dotnet test tests/ModPlayer.Tests/ModPlayer.Tests.csproj
+dotnet test tests/ModPlayer.Tui.Tests/ModPlayer.Tui.Tests.csproj
+dotnet run --project src/ModPlayer.Tui -- [skladba nebo složka]
 dotnet run -c Release --project tests-benchmarks/ModPlayer.Benchmarks -- --filter "*"
 ```
 
 ## Struktura
 
-- `src/ModPlayer/` přehrávač a konzolová ukázka (`Program`), loadery formátů v `SongLoaders/`.
-- `tests/ModPlayer.Tests/` unit testy. Skladby pro testy skládá v paměti `SongBuilder`, přehrávač obsluhuje
-  `PlayerHarness`. Testy vidí interní členy přes `InternalsVisibleTo` v `ModPlayer.csproj`.
+- `src/ModPlayer/` knihovna přehrávače (net8.0): mixer `ModPlay`, rozhraní `IModPlayer`, loadery formátů
+  v `SongLoaders/`. Knihovna nepíše do konzole (rozbilo by to konzolové UI), diagnostika jde do `Debug`.
+- `src/ModPlayer.Cli/` konzolová ukázka (`Program`): přehraje skladbu, ekvalizér z klávesnice, `-writefile` do WAV.
+- `src/ModPlayer.Tui/` konzolové UI v Terminal.Gui v2 (net10.0, Terminal.Gui 2.6 jiný framework nepodporuje).
+  Logika bez terminálu je v `Logic/` a testuje se, obrazovky v `Views/`. S přehrávačem mluví jen přes `IModPlayer`:
+  příkazy dovnitř, stav ven snímkem `GetPlaybackSnapshot` sladěným s tím, co zvukovka právě hraje.
+- `tests/ModPlayer.Tests/` unit testy přehrávače. Skladby pro testy skládá v paměti `SongBuilder`, přehrávač
+  obsluhuje `PlayerHarness`. Testy vidí interní členy přes `InternalsVisibleTo` v `ModPlayer.csproj`.
+- `tests/ModPlayer.Tui.Tests/` unit testy logiky UI (`PlaybackSession` s NSubstitute za `IModPlayer`).
 - `tests-benchmarks/ModPlayer.Benchmarks/` benchmarky BenchmarkDotNet.
+- Klávesy UI musí fungovat i na české klávesnici: číslice i znaky `+ěščřžýáí`, bez Y a Z a bez znaků přes AltGr.

@@ -76,7 +76,15 @@ a UI jsou oddělené: přehrávač je knihovna, UI samostatný projekt, který h
   (výběr skladby, přehrávání, ekvalizér) a jeho testy.
 - Klávesy počítají s českou klávesnicí (Petr ji používá): kanály číslicemi i `+ěščřžýáí`, hlasitost šipkami,
   pan čárkou a tečkou, jinak písmena mimo Y a Z.
-- Zbývá: ukázka Petrovi, výkon převzorkování (viz níže), dokumentace, PR a ADR.
+- Ukázka Petrovi proběhla (6. 12. 2026). Pak schváleno: R28 celá složka `Mods` do výstupu (kromě `.url`, `.mp3`,
+  `.wav`, `.zip`), R29 nepodporované soubory ve výběru šedě s poznámkou, R31 snímky do README (`docs/images/`,
+  skladba `cndmcrrp.mod` podle Petra). Petrova poznámka: hlasitost a pan ukazují hodnotu i rozsah. R30 (S3M) teď ne,
+  samostatná větev později.
+- Bez odpovědi: R26 (zpomalení převzorkování o 5 až 10 %, viz níže), R27 (`BenchmarkDotNet.Artifacts` do
+  `.gitignore`). Nedělat bez Petrova souhlasu.
+- Jednou se při focení přeskočily skladby (8_belle-helene → fatale). V 11 bězích s diagnostikou se to nezopakovalo
+  a nepřišla žádná klávesa; nejspíš psal Petr ve chvíli, kdy okno testu převzalo fokus (neověřeno).
+- Zbývá: PR a ADR s číslem PR.
 
 ## Měření mixeru (`MixerBenchmarks`, μs na 1 s zvuku)
 
