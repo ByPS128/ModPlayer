@@ -19,5 +19,7 @@ neschválil. Každá oprava jde stejným postupem: test, který na dnešním kó
 | 9 | `Read` počítá velikost výstupu jako `count - offset`; při nenulovém `offset` je špatně (NAudio volá s 0). | `ModPlay.Read` | z kódu |
 | 10 | Po skončení tremola zůstane hlasitost kanálu na poslední hodnotě tremola. | `ModPlay.DoTremolo`, `ModPlay.UpdateRow` | z kódu, chování ProTrackeru neověřeno |
 | 11 | Číslo nástroje nad 31 v poškozeném MOD shodí `UpdateRow` na indexu mimo pole nástrojů. | `ModPlay.UpdateRow`, `ModLoader.ParseTrackNote` | z kódu |
+| 12 | Krok ve vzorku (`deltapos`, 10 bitů zlomku) se ořezává na celé číslo, vzorky hrají pomaleji až o 0,15 %: perioda 127 při 44 100 Hz o 0,076 % (27 907,0 Hz místo 27 928,3 Hz). | `ModPlay.MixTickChunk`, `FractionalBits` | výpočet; s původní konstantou dává 1,012 %, Rythmizer naměřil 1,01 % |
+| 13 | Tempo nemodeluje kvantování časovače CIA na PAL Amize (1 773 447 / BPM celočíselně při 709 379 Hz): při BPM 157 a rychlosti 7 řádek 111,465 ms místo 111,457 ms (+0,0075 %). | `ModPlay.NextTickSamples` | výpočet |
 
 První krok pro toho, kdo to zvedne: zeptat se Petra, které body chce, a u každého začít testem.
