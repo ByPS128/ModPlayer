@@ -162,13 +162,15 @@ public sealed partial class ModPlay
     /// <summary>
     ///     This method converts Amiga frequency (period) to frequency in Hz
     /// </summary>
-    private static float Period2Frequency(float period)
+    internal static float Period2Frequency(float period)
     {
         if (period == 0)
         {
             return 0;
         }
 
-        return 7027730.742134f / (period * 2);
+        // Hodiny PAL Amigy 7 093 789,2 Hz; Paula přehrává vzorek rychlostí (hodiny / 2) / perioda, stejně jako
+        // referenční ProTracker a Bassoon Tracker.
+        return 7093789.2f / (period * 2);
     }
 }
