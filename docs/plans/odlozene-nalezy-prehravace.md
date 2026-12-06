@@ -1,0 +1,23 @@
+# Odložená práce: nálezy v přehrávači mimo opravy z PR 1
+
+Při opravách pádů a přesnosti (PR https://github.com/ByPS128/ModPlayer/pull/1, ADR
+`docs/ADR/adr_2026_12_06_PR1_opravy-padu-a-presnosti.md`) se našly další chyby. Do PR nepatřily, protože je Petr
+neschválil. Každá oprava jde stejným postupem: test, který na dnešním kódu selže, pak oprava (`CLAUDE.md`).
+
+„Ověřeno“ znamená reprodukci během PR 1, „z kódu“ znamená závěr ze čtení kódu bez spuštění.
+
+| # | Nález | Kde (symbol) | Stav |
+|---|---|---|---|
+| 1 | Panning efekty `8xx` a `E8x` mixér ignoruje. ProTracker na Amize je také ignoruje, PC trackery je v MOD používají. | `ModPlay.UpdateRow` (`PanValue`), `ModPlay.MixTickChunk` (pevné L R R L) | **čeká na Petrovo rozhodnutí (R14)** |
+| 2 | `Dxx` na posledním řádku patternu přeskočí jednu pozici: `D00` na řádku 63 pozice 0 pokračuje pozicí 2. `UpdateRow` počítá `_order + 1`, ale `Read` už `_order` posunul. | `ModPlay.UpdateRow` case `0x0D` | ověřeno |
+| 3 | Skladba načtená z proudu nebo `Span` nemá název souboru a `SongTools.WriteInstrumentsToFiles` spadne na `ArgumentException` („Null character in path“): název skladby z MOD obsahuje nulové bajty. | `SongTools.WriteInstrumentsToFiles` | ověřeno |
+| 4 | UNIC Tracker 1 (titulek a značka `M.K.`, např. `TestFiles/LaxityTracker1/take-no-fab by s.l.l.unic`) bere `ModLoader` jako MOD a padá na `ArgumentOutOfRangeException` při čtení nástrojů. Stejně padá `ModLoader` na zkráceném souboru (`Slice` za koncem dat). | `ModLoader.LoadInstruments`, `ModLoader.CanHandle` | ověřeno (UNIC 1), z kódu (zkrácený MOD) |
+| 5 | Volume slide přičítá `amount + amount`, tedy 2× rychleji než ProTracker přičítá x za tick. | `ModPlay.SlideVolume(int, int)` | z kódu, proti referenci neověřeno |
+| 6 | Retrig `E9x` spouští notu v ticku `tick % y == y - 1`, ProTracker v `tick % y == 0`. | `ModPlay.UpdateEffects` case `0x0E/0x9` | z kódu, proti referenci neověřeno |
+| 7 | Tremolo a vibrato sdílí pozici v tabulce (`SinePosition`), střídání efektů na kanálu se navzájem ovlivní. | `ModPlay.DoTremolo`, `ModPlay.DoVibrato` | z kódu |
+| 8 | `E5x` mění finetune nástroje trvale v datech skladby, ne jen pro kanál. | `ModPlay.UpdateRow` case `0x0E/0x5` | z kódu |
+| 9 | `Read` počítá velikost výstupu jako `count - offset`; při nenulovém `offset` je špatně (NAudio volá s 0). | `ModPlay.Read` | z kódu |
+| 10 | Po skončení tremola zůstane hlasitost kanálu na poslední hodnotě tremola. | `ModPlay.DoTremolo`, `ModPlay.UpdateRow` | z kódu, chování ProTrackeru neověřeno |
+| 11 | Číslo nástroje nad 31 v poškozeném MOD shodí `UpdateRow` na indexu mimo pole nástrojů. | `ModPlay.UpdateRow`, `ModLoader.ParseTrackNote` | z kódu |
+
+První krok pro toho, kdo to zvedne: zeptat se Petra, které body chce, a u každého začít testem.

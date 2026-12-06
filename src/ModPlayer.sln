@@ -12,7 +12,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SolutionItems", "SolutionIt
 		..\ChangeLog.md = ..\ChangeLog.md
 		..\CLAUDE.md = ..\CLAUDE.md
 		..\docs\ADR\README.md = ..\docs\ADR\README.md
-		..\docs\plans\opravy-padu-a-presnosti.md = ..\docs\plans\opravy-padu-a-presnosti.md
+		..\docs\plans\odlozene-nalezy-prehravace.md = ..\docs\plans\odlozene-nalezy-prehravace.md
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
