@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Numerics;
 using ModPlayer.Models;
 using NAudio.Wave;
 
@@ -174,6 +175,7 @@ public sealed partial class ModPlay
         _positionJumped = false;
         _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
         Array.Fill(_firstVisitTimes, double.NaN);
+        _channelSamples = _channelSamplesEnabled ? CreateChannelSamples() : null;
 
         if (_analysisOnly is false)
         {
@@ -221,6 +223,88 @@ public sealed partial class ModPlay
         {
             pool.Return(buffer);
         }
+    }
+
+    /// <inheritdoc />
+    public bool ChannelSamplesEnabled
+    {
+        get => _channelSamplesEnabled;
+        set
+        {
+            _channelSamplesEnabled = value;
+            if (value is false)
+            {
+                _channelSamples = null;
+            }
+            else if (_channelSamples is null && _song is not null)
+            {
+                _channelSamples = CreateChannelSamples();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public bool CopyChannelSamples(int trackNumber, Span<short> destination)
+    {
+        ValidTrack(trackNumber);
+        var channelSamples = _channelSamples;
+        if (channelSamples is null)
+        {
+            destination.Clear();
+            return false;
+        }
+
+        // Okno končí místem, které zvukovka právě přehrává. Buffer pokrývá aspoň 1 s, mixer je napřed o buffer
+        // výstupu (300 ms), okno do 0,5 s se tedy nepřekryje se vzorky, které mixer právě zapisuje.
+        var samples = channelSamples[trackNumber];
+        var mask = samples.Length - 1;
+        var endFrame = GetPlayedFrame();
+        var startFrame = endFrame - destination.Length;
+        for (var i = 0; i < destination.Length; i++)
+        {
+            var frame = startFrame + i;
+            destination[i] = frame < 0 ? (short) 0 : samples[frame & mask];
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Kruhové buffery vzorků kanálů pro aktuální skladbu. Délka je mocnina dvou, nejméně 1 s výstupu.
+    /// </summary>
+    private short[][] CreateChannelSamples()
+    {
+        var length = (int) BitOperations.RoundUpToPowerOf2((uint) WaveFormat.SampleRate);
+        var channelSamples = new short[_song.NumberOfTracks][];
+        for (var track = 0; track < channelSamples.Length; track++)
+        {
+            channelSamples[track] = new short[length];
+        }
+
+        return channelSamples;
+    }
+
+    /// <summary>
+    ///     Vynuluje vzorky kanálu v úseku výstupu (kanál v něm nehraje).
+    /// </summary>
+    private void ClearChannelSamples(int trackNumber, long startFrame, int count)
+    {
+        var channelSamples = _channelSamples;
+        if (channelSamples is not null)
+        {
+            ClearRing(channelSamples[trackNumber], startFrame, count);
+        }
+    }
+
+    /// <summary>
+    ///     Vynuluje úsek kruhového bufferu, i když přetéká přes jeho konec.
+    /// </summary>
+    private static void ClearRing(short[] ring, long startFrame, int count)
+    {
+        var start = (int) (startFrame & (ring.Length - 1));
+        var firstPart = Math.Min(count, ring.Length - start);
+        ring.AsSpan(start, firstPart).Clear();
+        ring.AsSpan(0, Math.Min(count - firstPart, ring.Length)).Clear();
     }
 
     /// <inheritdoc />

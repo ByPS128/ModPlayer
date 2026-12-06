@@ -15,7 +15,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     private const int FractionalBits = 10;
 
-    private Song _song;
+    private Song _song = null!; // Do PrepareToPlay null
+    private int _masterVolume;
     private int _beatsPerMinute; // Beats-per-minute...controls length of each tick
     private int[] _bufferOfLeftChannel; // Used to delay the left tracks when they're played to the right channel
     private int[] _bufferOfRightChannel; // Used to delay the right tracks when they're played to the left channel
@@ -61,6 +62,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     // Průchod nanečisto, který počítá délku skladby: nevydává snímky a nemá zvukový výstup.
     private readonly bool _analysisOnly;
+
+    // Vzorky jednotlivých kanálů pro UI (osciloskop, VU): kruhový buffer na kanál, index = pozice ve výstupu & maska.
+    // Null, dokud nejsou zapnuté, aby mixer bez UI nic nestál.
+    private bool _channelSamplesEnabled;
+    private short[][]? _channelSamples;
 
     private int[][] _volumeTable = null!;
 
@@ -143,6 +149,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         _isCurrentlyPlaying = false;
         _isPaused = false;
     }
+
+    /// <inheritdoc />
+    public bool IsPlaying => _isCurrentlyPlaying;
 
     /// <inheritdoc />
     public bool IsPaused => _isPaused;
@@ -277,6 +286,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             {
                 left.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
                 right.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
+                for (var track = 0; track < _song.NumberOfTracks; track++)
+                {
+                    ClearChannelSamples(track, _outputFrames + currentPositionInOutputBuffer, samplesToMix);
+                }
+
                 currentPositionInOutputBuffer += samplesToMix;
                 samplesToMix = 0;
                 _tickSamplesLeft = 0;
@@ -292,7 +306,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             samplesToMix -= currentTickSamplesToMixCount;
 
             // Now mix instruments samples into the right places in the buffers!
-            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount);
+            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount, _outputFrames + currentPositionInOutputBuffer);
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
@@ -404,11 +418,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// <inheritdoc />
     public void SetMasterVolume(int volume)
     {
-        // Initialize my volume table
-        _volumeTable = new int[SongConstants.VolumeMax + 1][];
+        volume = Math.Clamp(volume, SongConstants.VolumeMin, SongConstants.VolumeMax);
+
+        // Tabulku čte vlákno zvuku i během přehrávání: staví se stranou a vymění se celá, jinak by mixer mohl sáhnout
+        // na řádek, který ještě neexistuje.
+        var volumeTable = new int[SongConstants.VolumeMax + 1][];
         for (var i = 0; i < SongConstants.VolumeMax + 1; i++)
         {
-            _volumeTable[i] = new int[256];
+            volumeTable[i] = new int[256];
             for (var j = 0; j < 256; j++)
             {
                 // Bajt vzorku je 8bitový se znaménkem (dvojkový doplněk): 128 až 255 znamená -128 až -1.
@@ -418,9 +435,51 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     vol -= 256;
                 }
 
-                _volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
+                volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
             }
         }
+
+        _volumeTable = volumeTable;
+        _masterVolume = volume;
+    }
+
+    /// <inheritdoc />
+    public int MasterVolume => _masterVolume;
+
+    /// <inheritdoc />
+    public int StereoPan => _stereoPanValue;
+
+    /// <inheritdoc />
+    public ChannelsVariation ChannelsKind => _channelsKind;
+
+    /// <inheritdoc />
+    public Song? CurrentSong => _song;
+
+    /// <inheritdoc />
+    public bool IsChannelOn(int trackNumber)
+    {
+        return GetPreparedSong().Channels[ValidTrack(trackNumber)].IsOn;
+    }
+
+    /// <inheritdoc />
+    public void TurnOnOffChannel(int trackNumber, bool setOn)
+    {
+        GetPreparedSong().TurnOnOffChannel(trackNumber, setOn);
+    }
+
+    private Song GetPreparedSong()
+    {
+        return _song ?? throw new InvalidOperationException("No song has been prepared, call PrepareToPlay first.");
+    }
+
+    private int ValidTrack(int trackNumber)
+    {
+        if (trackNumber < 0 || trackNumber >= GetPreparedSong().NumberOfTracks)
+        {
+            throw new ArgumentOutOfRangeException(nameof(trackNumber), trackNumber, "Invalid track number.");
+        }
+
+        return trackNumber;
     }
 
     /// <summary>
@@ -910,7 +969,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // If anything makes it this far then we have a problem
                 default:
-                    Console.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {_song.Orders[_order]} row {_row} track {track}");
+                    // Knihovna nepíše do konzole aplikace (konzolové UI by to rozbilo); hlášení vidí jen debugger.
+                    System.Diagnostics.Debug.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {_song.Orders[_order]} row {_row} track {track}");
                     break;
             }
 
@@ -1219,8 +1279,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         SlideVolume(track, slideAmount);
     }
 
-    private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount)
+    /// <param name="chunkStartFrame">Pozice úseku ve výstupu (snímky od PrepareToPlay), kam se ukládají vzorky kanálů.</param>
+    private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount, long chunkStartFrame)
     {
+        // Vzorky kanálů pro UI (osciloskop, VU); null, když nejsou zapnuté. Lokální kopie: UI je může vypnout.
+        var channelSamples = _channelSamples;
+        var channelSamplesMask = channelSamples is null ? 0 : channelSamples[0].Length - 1;
+        var channelSamplesStart = (int) (chunkStartFrame & channelSamplesMask);
+
         // Set up a mixing buffer and clear it,
         // Because the mixed part of non-repeating samples can be shorter than samplesCount
         // and in order to hear the silence, we have to write the silence into the buffers now.
@@ -1234,6 +1300,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // Loop through each channel and process note data
         for (var track = 0; track < _song.NumberOfTracks; track++)
         {
+            // Úsek se nejdřív vynuluje: kanál, který nehraje nebo je vypnutý, se dál přeskočí a ticho v něm musí být.
+            var trackSamples = channelSamples?[track];
+            if (trackSamples is not null)
+            {
+                ClearRing(trackSamples, chunkStartFrame, samplesCount);
+            }
+
             if (_song.Channels[track].IsOn is false)
             {
                 continue;
@@ -1353,6 +1426,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         var realSampleData = instrument.Data[realInstrumentPosition];
                         volumeAdjustedSampleValue = trackVolumeTable[realSampleData];
+                    }
+
+                    if (trackSamples is not null)
+                    {
+                        // Hodnota se vejde do short: nejvýš 64 × 64 × 128 / 64 = 8 192.
+                        trackSamples[(channelSamplesStart + mixPosition) & channelSamplesMask] = (short) volumeAdjustedSampleValue;
                     }
 
                     mixed[mixPosition++] += volumeAdjustedSampleValue;

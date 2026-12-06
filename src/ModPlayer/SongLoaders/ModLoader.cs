@@ -166,7 +166,8 @@ public class ModLoader : Loaderbase, ISongLoader
             }
             else
             {
-                Console.WriteLine($"Period {period} not found in the index.");
+                // Knihovna nepíše do konzole aplikace (konzolové UI by to rozbilo); hlášení vidí jen debugger.
+                System.Diagnostics.Debug.WriteLine($"Period {period} not found in the index.");
                 noteData.PeriodIndex = -1;
             }
         }

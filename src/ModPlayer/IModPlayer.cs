@@ -67,6 +67,89 @@ public interface IModPlayer
     void WriteWaveData(Stream waveOut, int milliseconds);
 
     /// <summary>
+    ///     Přehrávání běží (případně pozastavené), od <see cref="Play" /> do <see cref="Stop" />.
+    /// </summary>
+    bool IsPlaying { get; }
+
+    /// <summary>
+    ///     Skladba připravená v <see cref="PrepareToPlay" />, null před první přípravou.
+    /// </summary>
+    Song? CurrentSong { get; }
+
+    /// <summary>
+    ///     Hlavní hlasitost 0 až 64.
+    /// </summary>
+    int MasterVolume { get; }
+
+    /// <summary>
+    ///     Oddělení kanálů 0 až 100 pro <see cref="ChannelsVariation.StereoPan" />.
+    /// </summary>
+    int StereoPan { get; }
+
+    /// <summary>
+    ///     Způsob skládání kanálů do výstupu, jak ho nastavil <see cref="PrepareToPlay" />.
+    /// </summary>
+    ChannelsVariation ChannelsKind { get; }
+
+    /// <summary>
+    ///     Kanál (stopa) skladby se mixuje.
+    /// </summary>
+    bool IsChannelOn(int trackNumber);
+
+    /// <summary>
+    ///     Zapne nebo vypne mixování kanálu (stopy) skladby.
+    /// </summary>
+    void TurnOnOffChannel(int trackNumber, bool setOn);
+
+    /// <summary>
+    ///     Zapne nebo vypne mixování všech kanálů skladby.
+    /// </summary>
+    void TurnOnOffAllChannels(bool setOn);
+
+    /// <summary>
+    ///     Mixer ukládá vzorky jednotlivých kanálů pro <see cref="CopyChannelSamples" /> (osciloskop, VU). Vypnuté
+    ///     nic nestojí; zapnuté platí i pro další skladby.
+    /// </summary>
+    bool ChannelSamplesEnabled { get; set; }
+
+    /// <summary>
+    ///     Zkopíruje vzorky kanálu končící místem, které zvukovka právě přehrává (nejstarší první). Hodnoty jsou po
+    ///     hlasitosti kanálu i hlavní hlasitosti, v rozsahu ±<see cref="MasterVolume" /> × 128. Bez zapnutých
+    ///     <see cref="ChannelSamplesEnabled" /> vrátí false a ticho. Okno má být nejvýš 0,5 s.
+    /// </summary>
+    bool CopyChannelSamples(int trackNumber, Span<short> destination);
+
+    /// <summary>
+    ///     Založí ekvalizér se zadaným počtem pásem (0 ho zruší).
+    /// </summary>
+    void SetEqualizer(int numberOfBands);
+
+    /// <summary>
+    ///     Počet pásem ekvalizéru; 0, dokud ho <see cref="SetEqualizer" /> nezaloží.
+    /// </summary>
+    int EqualizerBandsCount { get; }
+
+    /// <summary>
+    ///     Zapnutí ekvalizéru; bez založeného ekvalizéru vždy vypnutý.
+    /// </summary>
+    bool EqualizerEnabled { get; set; }
+
+    /// <summary>
+    ///     Nastaví zisk pásma ekvalizéru v dB.
+    /// </summary>
+    void SetEqualizerGain(int bandIndex, float gain);
+
+    /// <summary>
+    ///     Zisk pásma ekvalizéru v dB.
+    /// </summary>
+    float GetEqualizerGain(int bandIndex);
+
+    /// <summary>
+    ///     Střední frekvence pásma ekvalizéru v Hz.
+    /// </summary>
+    float GetEqualizerBandFrequency(int bandIndex);
+
+    /// <summary>
     ///     Stav přehrávání v místě, které zvukovka právě přehrává (mixer je o buffer výstupu napřed). Bez zvukového
     ///     výstupu poslední zpracovaný tick. Null, dokud se nezpracoval žádný tick. Volat jde z libovolného vlákna.
     /// </summary>
