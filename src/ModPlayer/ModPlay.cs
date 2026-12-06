@@ -55,6 +55,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private long _framesAtPlayStart; // _outputFrames ve chvíli, kdy začal hrát současný zvukový výstup
     private double _songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
     private bool _hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
+    private bool _positionJumped; // Na příští pozici se jde skokem (Bxx, Dxx, konec seznamu orderů), ne dalším řádkem
+    private double[] _firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
+    private double[]? _timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
+
+    // Průchod nanečisto, který počítá délku skladby: nevydává snímky a nemá zvukový výstup.
+    private readonly bool _analysisOnly;
 
     private int[][] _volumeTable = null!;
 
@@ -73,7 +79,21 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         _wavePlayerFactory = wavePlayerFactory;
     }
 
+    /// <summary>
+    ///     Přehrávač pro průchod skladbou nanečisto (výpočet délky).
+    /// </summary>
+    private ModPlay(bool analysisOnly) : this(() => throw new InvalidOperationException("The song analysis has no sound output."))
+    {
+        _analysisOnly = analysisOnly;
+    }
+
     public bool ResamplingEnabled { get; set; } = false;
+
+    /// <inheritdoc />
+    public bool RepeatSong { get; set; } = true;
+
+    /// <inheritdoc />
+    public TimeSpan? SongDuration { get; private set; }
 
     /// <summary>
     ///     Pozice v pořadí patternů a řádek, které přehrávač naposledy načetl ke hraní (pro testy a diagnostiku).
@@ -243,56 +263,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             {
                 ApplyPendingCommands();
 
-                // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
-                var tickSeconds = TickSeconds();
-                _tickSamplesLeft = NextTickSamples();
-
-                // If we're on tick 0 then update the row
-                if (_tick == 0)
+                if (_hasEnded is false)
                 {
-                    if (_patternDelay > 0)
-                    {
-                        _patternDelay--;
-                    }
-                    else
-                    {
-                        // Get this row
-                        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
-                        LastPlayedOrder = _order;
-                        LastPlayedRow = _row;
-
-                        // Set up for next row (effect might change these values later)
-                        _row++;
-                        if (_row >= _song.RowsPerPattern)
-                        {
-                            _row = 0;
-                            _order++;
-                            if (_order >= _song.Length)
-                            {
-                                _order = 0;
-                            }
-                        }
-
-                        // Now update this row and set up effects
-                        UpdateRow();
-                    }
+                    // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
+                    _tickSamplesLeft = NextTickSamples();
+                    ProcessTick(_outputFrames + currentPositionInOutputBuffer);
                 }
+            }
 
-                // Otherwise, all we gotta do is update the effects
-                else
-                {
-                    UpdateEffects();
-                }
-
-                PublishSnapshot(_outputFrames + currentPositionInOutputBuffer);
-                _songTime += tickSeconds;
-
-                // Move on to next tick
-                _tick++;
-                if (_tick >= _speed)
-                {
-                    _tick = 0;
-                }
+            // Po konci skladby (jen bez opakování) se vydává ticho. Tick se dál nepočítá a každé volání začíná na
+            // hranici ticku, aby se prováděly příkazy: skok na order přehrávání znovu rozjede.
+            if (_hasEnded)
+            {
+                left.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
+                right.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
+                currentPositionInOutputBuffer += samplesToMix;
+                samplesToMix = 0;
+                _tickSamplesLeft = 0;
+                break;
             }
 
             // Ok, so we know that we gotta mix '_tickSamplesLeft' samples into this buffer, see how much room we actually got
@@ -433,6 +421,105 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 _volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
             }
         }
+    }
+
+    /// <summary>
+    ///     Zpracuje jeden tick: na ticku 0 začne další řádek (nebo odpočítá pattern delay), na ostatních provádí efekty.
+    ///     Stejnou cestou jde přehrávání i průchod nanečisto, který počítá délku skladby.
+    /// </summary>
+    /// <param name="outputFrame">Pozice ve výstupu, kde tick začíná (do snímku přehrávání).</param>
+    private void ProcessTick(long outputFrame)
+    {
+        // Délka ticku podle tempa před zpracováním; Fxx v tomto ticku platí až od dalšího.
+        var tickSeconds = TickSeconds();
+
+        // If we're on tick 0 then update the row
+        if (_tick == 0)
+        {
+            if (_patternDelay > 0)
+            {
+                _patternDelay--;
+            }
+            else
+            {
+                StartNextRow();
+            }
+        }
+
+        // Otherwise, all we gotta do is update the effects
+        else
+        {
+            UpdateEffects();
+        }
+
+        if (_analysisOnly is false)
+        {
+            PublishSnapshot(outputFrame);
+        }
+
+        // Tick, ve kterém skladba skončila, už nehraje: čas skladby zůstane na její délce.
+        if (_hasEnded)
+        {
+            return;
+        }
+
+        _songTime += tickSeconds;
+
+        // Move on to next tick
+        _tick++;
+        if (_tick >= _speed)
+        {
+            _tick = 0;
+        }
+    }
+
+    /// <summary>
+    ///     Načte řádek na aktuální pozici a nastaví jeho efekty. Pozná přitom konec průchodu skladbou: skok (Bxx, Dxx,
+    ///     konec seznamu orderů) na pozici, která už hrála. Návraty smyčky E6x patří ke skladbě a nepočítají se.
+    /// </summary>
+    private void StartNextRow()
+    {
+        var position = _order * _song.RowsPerPattern + _row;
+        var isVisited = double.IsNaN(_firstVisitTimes[position]) is false;
+        if (_positionJumped && isVisited)
+        {
+            _positionJumped = false;
+            if (RepeatSong is false)
+            {
+                _hasEnded = true;
+                return;
+            }
+
+            // Skladba se cyklí: čas pokračuje od času místa, kam se skočilo, ne dál od konce průchodu.
+            _songTime = _firstVisitTimes[position];
+        }
+
+        _positionJumped = false;
+        if (isVisited is false)
+        {
+            _firstVisitTimes[position] = _songTime;
+        }
+
+        // Get this row
+        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
+        LastPlayedOrder = _order;
+        LastPlayedRow = _row;
+
+        // Set up for next row (effect might change these values later)
+        _row++;
+        if (_row >= _song.RowsPerPattern)
+        {
+            _row = 0;
+            _order++;
+            if (_order >= _song.Length)
+            {
+                _order = 0;
+                _positionJumped = true;
+            }
+        }
+
+        // Now update this row and set up effects
+        UpdateRow();
     }
 
     private void UpdateRow()
@@ -625,6 +712,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     }
 
                     newrow = 0;
+                    _positionJumped = true;
 
                     // // převzato z 0x0C efektu níže.
                     // _trackData[track].Volume = note.EffectParameters;
@@ -653,6 +741,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         neworder = 0;
                     }
 
+                    _positionJumped = true;
                     break;
 
                 // Extended effects
@@ -721,6 +810,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                                     {
                                         _trackData[track].PatternLoopCount = _trackData[track].PatternLoopCount - 1;
                                         newrow = _trackData[track].PatternLoopLabel;
+
+                                        // Návrat smyčky patří ke skladbě, konec průchodu to není.
+                                        _positionJumped = false;
                                         // Pokudj e efekt $E6x na poslení øádce, mechanizmus skákal ma øádku znaèky ale v novém paternu.
                                         // Takto se to ošetøí.
                                         if (_row == 0)

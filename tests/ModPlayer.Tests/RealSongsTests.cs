@@ -29,6 +29,21 @@ public sealed class RealSongsTests
         render.Should().NotThrow();
     }
 
+    // Každá skladba z repa má spočítanou délku jednoho průchodu (skladby se cyklí, délka končí návratem na už hranou
+    // pozici). Chrání ukazatel průběhu v UI před skladbou bez délky, nulovou délkou nebo nekonečným výpočtem.
+    [Theory]
+    [MemberData(nameof(SupportedSongs))]
+    public void SongDuration_SupportedSong_IsKnown(string relativePath)
+    {
+        var song = SongLoader.LoadFromFile(SongFiles.PathOf(relativePath));
+        var player = new ModPlay();
+
+        player.PrepareToPlay(song, 44100, 16, ChannelsVariation.Stereo, 64);
+
+        player.SongDuration.Should().NotBeNull();
+        player.SongDuration!.Value.Should().BeGreaterThan(TimeSpan.Zero).And.BeLessThan(TimeSpan.FromHours(1));
+    }
+
     public static IEnumerable<object[]> SupportedSongs()
     {
         var mods = SongFiles.ModsDirectory();

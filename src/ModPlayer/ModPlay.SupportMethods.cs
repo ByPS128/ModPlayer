@@ -22,7 +22,63 @@ public sealed partial class ModPlay
             _row = 0;
             _tick = 0;
             _patternDelay = 0;
+
+            // Skok rozjede i skladbu, která už skončila, a sám konec průchodu neznamená.
+            _hasEnded = false;
+            _positionJumped = false;
+
+            // Čas skladby je čas začátku cílového orderu, pokud ho průchod nanečisto zná.
+            var position = newOrderNumber * _song.RowsPerPattern;
+            if (_timeline is not null && double.IsNaN(_timeline[position]) is false)
+            {
+                _songTime = _timeline[position];
+            }
         });
+    }
+
+    // Strop průchodu nanečisto. Skladba, která do té doby neskončí ani se nevrátí, nemá známou délku.
+    private const double MaxAnalyzedSeconds = 2 * 60 * 60;
+
+    /// <summary>
+    ///     Spočítá délku jednoho průchodu skladbou a čas začátku každé pozice: přehraje skladbu nanečisto (bez mixu)
+    ///     stejným kódem jako přehrávání, takže tempo, Fxx, smyčky E6x i skoky odpovídají skutečnosti.
+    /// </summary>
+    private void AnalyzeSong()
+    {
+        _timeline = null;
+        SongDuration = null;
+        try
+        {
+            var analyzer = new ModPlay(analysisOnly: true) { RepeatSong = false };
+            analyzer.PrepareToPlay(CopyForAnalysis(_song), WaveFormat.SampleRate, WaveFormat.BitsPerSample, _channelsKind, SongConstants.VolumeMax);
+            while (analyzer._hasEnded is false && analyzer._songTime < MaxAnalyzedSeconds)
+            {
+                analyzer.ProcessTick(0);
+            }
+
+            _timeline = analyzer._firstVisitTimes;
+            SongDuration = analyzer._hasEnded ? ToTimeSpan(analyzer._songTime) : null;
+        }
+        catch (Exception)
+        {
+            // Délka je jen informace pro UI. Chyba průchodu nanečisto nesmí znemožnit přehrávání; stejná chyba by se
+            // při přehrávání projevila až na svém místě ve skladbě.
+            _timeline = null;
+            SongDuration = null;
+        }
+    }
+
+    /// <summary>
+    ///     Kopie skladby pro průchod nanečisto. Efekt E5x mění finetune nástroje a PrepareToPlay zapíná všechny
+    ///     kanály, originál se proto měnit nesmí; patterny a data vzorků se jen čtou a sdílí se.
+    /// </summary>
+    private static Song CopyForAnalysis(Song song)
+    {
+        return song with
+        {
+            Instruments = song.Instruments.Select(instrument => instrument is null ? null! : instrument with { }).ToArray(),
+            Channels = song.Channels.Select(_ => new ChannelData()).ToArray()
+        };
     }
 
     /// <summary>
@@ -115,6 +171,14 @@ public sealed partial class ModPlay
         _framesAtPlayStart = 0;
         _songTime = 0;
         _hasEnded = false;
+        _positionJumped = false;
+        _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
+        Array.Fill(_firstVisitTimes, double.NaN);
+
+        if (_analysisOnly is false)
+        {
+            AnalyzeSong();
+        }
 
         // If we're playying in surround then clear the delay buffers
         if (_channelsKind == ChannelsVariation.Surround)
@@ -230,7 +294,7 @@ public sealed partial class ModPlay
             _tick,
             _speed,
             _beatsPerMinute,
-            TimeSpan.FromSeconds(_songTime),
+            ToTimeSpan(_songTime),
             _hasEnded,
             channels);
 
@@ -238,6 +302,15 @@ public sealed partial class ModPlay
         var index = _snapshotsCount;
         Volatile.Write(ref _snapshots[index & (SnapshotHistoryLength - 1)], snapshot);
         Volatile.Write(ref _snapshotsCount, index + 1);
+    }
+
+    /// <summary>
+    ///     Sekundy na TimeSpan zaokrouhlené na celých 100 ns. TimeSpan.FromSeconds zlomek ořezává, takže součet ticků
+    ///     15,359 999 999 s by ukázal o 100 ns méně.
+    /// </summary>
+    private static TimeSpan ToTimeSpan(double seconds)
+    {
+        return TimeSpan.FromTicks((long) Math.Round(seconds * TimeSpan.TicksPerSecond));
     }
 
     /// <summary>

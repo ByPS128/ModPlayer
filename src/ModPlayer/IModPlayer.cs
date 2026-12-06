@@ -14,6 +14,19 @@ public interface IModPlayer
     void Stop();
 
     /// <summary>
+    ///     Opakovat skladbu dokola (výchozí). Bez opakování přehrávač na konci jednoho průchodu ohlásí konec
+    ///     (<see cref="PlaybackSnapshot.HasEnded" />) a vydává ticho, dokud se nezavolá <see cref="JumpToOrder" />.
+    /// </summary>
+    bool RepeatSong { get; set; }
+
+    /// <summary>
+    ///     Délka jednoho průchodu skladbou, spočítaná v <see cref="PrepareToPlay" /> přehráním nanečisto. Průchod končí
+    ///     skokem (Bxx, Dxx, konec seznamu orderů) na už hranou pozici, smyčky E6x se počítají do délky. Null, když
+    ///     skladba do dvou hodin neskončí nebo se průchod nepovede.
+    /// </summary>
+    TimeSpan? SongDuration { get; }
+
+    /// <summary>
     ///     Pozastaví přehrávání; <see cref="Resume" /> nebo <see cref="Play" /> pokračuje tam, kde se přestalo. Bez
     ///     přehrávání nedělá nic.
     /// </summary>

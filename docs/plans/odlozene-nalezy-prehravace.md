@@ -21,5 +21,7 @@ neschválil. Každá oprava jde stejným postupem: test, který na dnešním kó
 | 11 | Číslo nástroje nad 31 v poškozeném MOD shodí `UpdateRow` na indexu mimo pole nástrojů. | `ModPlay.UpdateRow`, `ModLoader.ParseTrackNote` | z kódu |
 | 12 | Krok ve vzorku (`deltapos`, 10 bitů zlomku) se ořezává na celé číslo, vzorky hrají pomaleji až o 0,15 %: perioda 127 při 44 100 Hz o 0,076 % (27 907,0 Hz místo 27 928,3 Hz). | `ModPlay.MixTickChunk`, `FractionalBits` | výpočet; s původní konstantou dává 1,012 %, Rythmizer naměřil 1,01 % |
 | 13 | Tempo nemodeluje kvantování časovače CIA na PAL Amize (1 773 447 / BPM celočíselně při 709 379 Hz): při BPM 157 a rychlosti 7 řádek 111,465 ms místo 111,457 ms (+0,0075 %). | `ModPlay.NextTickSamples` | výpočet |
+| 14 | `klisje.mod` má `F20` (pozice 31, řádek 63) a `F30` (pozice 82, řádek 63). Přehrávač je bere jako tempo 32 a 48 BPM (ProTracker 2) a jeden průchod pak trvá 29 minut. Pokud skladba pochází ze staršího trackeru, kde Fxx bylo vždy speed (časování VBlank), autor myslel něco jiného. Porovnat s ProTrackerem nebo OpenMPT. | `ModPlay.UpdateRow` case `0x0F` | ověřeno (délka z průchodu nanečisto, větev `feature/console-ui`) |
+| 15 | `F00` v ProTrackeru zastaví skladbu, přehrávač nastaví speed 0 a hraje pak řádek za každý tick. | `ModPlay.UpdateRow` case `0x0F`, `ModPlay.ProcessTick` | z kódu |
 
 První krok pro toho, kdo to zvedne: zeptat se Petra, které body chce, a u každého začít testem.
