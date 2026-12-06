@@ -14,6 +14,9 @@ internal sealed class PlayerView : View
 {
     private const int HeaderHeight = 4;
     private const int RowNumberWidth = 4; // „37 │“
+
+    // Čísla řádků i vpravo („│ 37“, rozhodnutí R42); svislá čára zabere mezeru za posledním kanálem.
+    private const int RightRowNumberWidth = 3;
     private const int ChannelWidth = PatternCellFormatter.CellWidth + 1;
     private const int ScopeHeight = 3;
     private const int InstrumentsWidth = 28;
@@ -74,9 +77,9 @@ internal sealed class PlayerView : View
 
         var player = _session.Player;
         var snapshot = player.GetPlaybackSnapshot();
-        var showInstruments = width >= RowNumberWidth + ChannelWidth * Math.Min(song.NumberOfTracks, 4) + InstrumentsWidth + 1;
+        var showInstruments = width >= RowNumberWidth + ChannelWidth * Math.Min(song.NumberOfTracks, 4) + RightRowNumberWidth + InstrumentsWidth + 1;
         var channelsWidth = showInstruments ? width - InstrumentsWidth - 1 : width;
-        var visibleChannels = Math.Clamp((channelsWidth - RowNumberWidth) / ChannelWidth, 1, song.NumberOfTracks);
+        var visibleChannels = Math.Clamp((channelsWidth - RowNumberWidth - RightRowNumberWidth) / ChannelWidth, 1, song.NumberOfTracks);
         _firstChannel = Math.Clamp(_firstChannel, 0, song.NumberOfTracks - visibleChannels);
 
         DrawHeader(song, snapshot, width);
@@ -314,7 +317,7 @@ internal sealed class PlayerView : View
         }
 
         var middle = height / 2;
-        var lines = PatternLayout.Build(song, snapshot?.Order ?? 0, snapshot?.Row ?? 0, middle, height - middle - 1, _patternMode);
+        var lines = PatternLayout.Build(song, snapshot, middle, height - middle - 1, _patternMode);
         for (var line = 0; line < lines.Count; line++)
         {
             if (lines[line] is not { } patternLine)
@@ -323,21 +326,27 @@ internal sealed class PlayerView : View
             }
 
             var y = top + line;
+            var rightX = RowNumberWidth + visibleChannels * ChannelWidth - 1;
             if (patternLine.IsCurrent)
             {
-                Put(0, y, new string(' ', RowNumberWidth + visibleChannels * ChannelWidth), Palette.CurrentRow);
+                Put(0, y, new string(' ', rightX + 1 + RightRowNumberWidth), Palette.CurrentRow);
             }
 
-            // Řádek 00 a cíl skoku v plynulém stylu mají červené číslo (značka napojení jako v Open Cubic Playeru).
+            // Řádek 00 a cíl skoku v plynulém stylu mají červené číslo vlevo i vpravo (značka napojení jako v Open
+            // Cubic Playeru).
             var rowNumberColor = patternLine.IsJunction ? Palette.Junction : patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim;
+            var separatorColor = patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim;
             Put(0, y, $"{patternLine.Row:D2}", rowNumberColor);
-            Put(2, y, " │", patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim);
+            Put(2, y, " │", separatorColor);
             var notes = song.Patterns[patternLine.Pattern].Row[patternLine.Row].Note;
             for (var i = 0; i < visibleChannels; i++)
             {
                 var track = _firstChannel + i;
                 DrawCell(notes[track], RowNumberWidth + i * ChannelWidth, y, patternLine.IsCurrent, _session.Player.IsChannelOn(track));
             }
+
+            Put(rightX, y, "│ ", separatorColor);
+            Put(rightX + 2, y, $"{patternLine.Row:D2}", rowNumberColor);
         }
     }
 

@@ -22,20 +22,44 @@ internal enum PatternViewMode
 internal readonly record struct PatternLine(int Order, int Pattern, int Row, bool IsCurrent, bool IsJunction);
 
 /// <summary>
-///     Které řádky ukázat kolem hraného řádku. Plynulý styl (rozhodnutí R38, podle Open Cubic Playeru) za koncem
-///     patternu pokračuje tím, co opravdu zazní: sleduje skoky Bxx a Dxx i pravidlo se zpožděním patternu EEx
-///     (R39). Smyčky E6x nepředvídá. Nad hraným řádkem ukazuje předchozí řádky v pořadí (kudy přehrávání opravdu
-///     přišlo, náhled neví).
+///     Stav smyček E6x každého kanálu pro náhled: řádek, kam se smyčka vrací, a kolikrát ještě (-1 = neběží).
+///     Náhled ho mění stejně jako přehrávač, proto je to kopie stavu ze snímku.
+/// </summary>
+internal sealed class LoopState
+{
+    public LoopState(int tracks)
+    {
+        Rows = new int[tracks];
+        Counts = Enumerable.Repeat(-1, tracks).ToArray();
+    }
+
+    public LoopState(IReadOnlyList<ChannelSnapshot> channels)
+    {
+        Rows = channels.Select(channel => channel.LoopRow).ToArray();
+        Counts = channels.Select(channel => channel.LoopCount).ToArray();
+    }
+
+    public int[] Rows { get; }
+
+    public int[] Counts { get; }
+}
+
+/// <summary>
+///     Které řádky ukázat kolem hraného řádku. Plynulý styl (rozhodnutí R38, podle Open Cubic Playeru) ukazuje nahoře
+///     řádky, které opravdu hrály (historie z přehrávače, R41), a dole to, co zazní: začne pozicí, kterou spočítal
+///     přehrávač, a dál odehraje skoky Bxx a Dxx, zpoždění patternu EEx a smyčky E6x i s počítáním (R39, R40).
 /// </summary>
 internal static class PatternLayout
 {
     /// <summary>
     ///     Řádky shora dolů: <paramref name="linesAbove" /> nad hraným řádkem, hraný řádek a
-    ///     <paramref name="linesBelow" /> pod ním. Null je prázdný řádek (mimo pattern v klasickém stylu, nad
-    ///     začátkem skladby v plynulém).
+    ///     <paramref name="linesBelow" /> pod ním. Null je prázdný řádek (mimo pattern v klasickém stylu, před
+    ///     začátkem historie v plynulém). Bez snímku se kreslí začátek skladby.
     /// </summary>
-    public static IReadOnlyList<PatternLine?> Build(Song song, int order, int row, int linesAbove, int linesBelow, PatternViewMode mode)
+    public static IReadOnlyList<PatternLine?> Build(Song song, PlaybackSnapshot? snapshot, int linesAbove, int linesBelow, PatternViewMode mode)
     {
+        var order = snapshot?.Order ?? 0;
+        var row = snapshot?.Row ?? 0;
         var positions = new (int Order, int Row)?[linesAbove + 1 + linesBelow];
         positions[linesAbove] = (order, row);
         if (mode == PatternViewMode.Classic)
@@ -48,18 +72,19 @@ internal static class PatternLayout
         }
         else
         {
-            var current = ((int Order, int Row)?) (order, row);
-            for (var line = linesAbove - 1; line >= 0; line--)
+            var history = snapshot?.History ?? Array.Empty<PlayedRow>();
+            for (var line = 0; line < linesAbove; line++)
             {
-                current = current is { } position ? PreviousPosition(song, position.Order, position.Row) : null;
-                positions[line] = current;
+                var index = history.Count - (linesAbove - line);
+                positions[line] = index >= 0 ? (history[index].Order, history[index].Row) : null;
             }
 
-            var next = (order, row);
+            var loops = snapshot is null ? new LoopState(song.NumberOfTracks) : new LoopState(snapshot.Channels);
+            var next = snapshot is null ? NextPosition(song, order, row, loops) : (snapshot.NextOrder, snapshot.NextRow);
             for (var line = linesAbove + 1; line < positions.Length; line++)
             {
-                next = NextPosition(song, next.order, next.row);
                 positions[line] = next;
+                next = NextPosition(song, next.Item1, next.Item2, loops);
             }
         }
 
@@ -71,8 +96,8 @@ internal static class PatternLayout
                 continue;
             }
 
-            // Značka patří řádku 00 každého patternu (jako v Open Cubic Playeru) a cíli skoku, který nenavazuje na
-            // řádek nad sebou; bez ní by v náhledu nebylo vidět, kde skok pokračuje.
+            // Značka patří řádku 00 každého patternu (jako v Open Cubic Playeru) a cíli skoku nebo smyčky, který
+            // nenavazuje na řádek nad sebou; bez ní by nebylo vidět, kde přehrávání pokračuje.
             var isJumpTarget = line > 0
                                && positions[line - 1] is { } above
                                && (above.Order != position.Order || above.Row + 1 != position.Row);
@@ -84,17 +109,29 @@ internal static class PatternLayout
     }
 
     /// <summary>
-    ///     Pozice, která zazní po řádku (order, row): další řádek, nebo cíl skoku Bxx a Dxx podle ProTrackeru (Bxx dá
-    ///     order, Dxx řádek, obojí na jednom řádku se sečte). Se zpožděním patternu EEx na řádku skoku se cílový řádek
-    ///     přeskočí. Za posledním orderem pokračuje první.
+    ///     Pozice, která zazní po řádku (order, row), se smyčkami ve výchozím stavu (začátek 0, neběží).
     /// </summary>
     public static (int Order, int Row) NextPosition(Song song, int order, int row)
     {
+        return NextPosition(song, order, row, new LoopState(song.NumberOfTracks));
+    }
+
+    /// <summary>
+    ///     Pozice, která zazní po řádku (order, row): další řádek, návrat smyčky E6x, nebo cíl skoku Bxx a Dxx podle
+    ///     ProTrackeru (Bxx dá order, Dxx řádek, obojí na jednom řádku se sečte). Se zpožděním patternu EEx na řádku
+    ///     skoku se cílový řádek přeskočí. Za posledním orderem pokračuje první. Stav smyček se mění jako v přehrávači
+    ///     (<c>ModPlay.UpdateRow</c>, case <c>0x0E/0x6</c>).
+    /// </summary>
+    public static (int Order, int Row) NextPosition(Song song, int order, int row, LoopState loops)
+    {
         int? jumpOrder = null;
         int? breakRow = null;
+        int? loopRow = null;
         var patternDelay = false;
-        foreach (var note in song.Patterns[song.Orders[order]].Row[row].Note)
+        var notes = song.Patterns[song.Orders[order]].Row[row].Note;
+        for (var track = 0; track < notes.Length; track++)
         {
+            var note = notes[track];
             switch (note.Effect)
             {
                 case 0x0B:
@@ -107,7 +144,16 @@ internal static class PatternLayout
                 case 0x0E when note.EffectParameterX == 0x0E && note.EffectParameterY > 0:
                     patternDelay = true;
                     break;
+                case 0x0E when note.EffectParameterX == 0x06 && track < loops.Rows.Length:
+                    loopRow = UpdateLoop(loops, track, row, note.EffectParameterY) ?? loopRow;
+                    break;
             }
+        }
+
+        // Návrat smyčky má přednost před skokem na stejném řádku (zjednodušení; přehrávač to řeší po kanálech).
+        if (loopRow is { } loopTarget)
+        {
+            return (order, loopTarget);
         }
 
         if (jumpOrder is null && breakRow is null)
@@ -125,6 +171,42 @@ internal static class PatternLayout
         return patternDelay ? Advance(song, nextOrder, nextRow) : (nextOrder, nextRow);
     }
 
+    /// <summary>
+    ///     E6x na kanálu: E60 si zapamatuje začátek (jen když smyčka neběží), E6y nastaví počet a dokud nedojde,
+    ///     vrací se na začátek. Vrátí řádek návratu, nebo null.
+    /// </summary>
+    private static int? UpdateLoop(LoopState loops, int track, int row, int count)
+    {
+        if (count == 0)
+        {
+            if (loops.Counts[track] < 0)
+            {
+                loops.Rows[track] = row;
+            }
+
+            return null;
+        }
+
+        if (loops.Rows[track] < 0)
+        {
+            return null;
+        }
+
+        if (loops.Counts[track] < 0)
+        {
+            loops.Counts[track] = count;
+        }
+
+        if (loops.Counts[track] > 0)
+        {
+            loops.Counts[track]--;
+            return loops.Rows[track];
+        }
+
+        loops.Counts[track] = -1;
+        return null;
+    }
+
     private static (int Order, int Row) Advance(Song song, int order, int row)
     {
         if (row + 1 < song.RowsPerPattern)
@@ -133,15 +215,5 @@ internal static class PatternLayout
         }
 
         return (order + 1 < song.Length ? order + 1 : 0, 0);
-    }
-
-    private static (int Order, int Row)? PreviousPosition(Song song, int order, int row)
-    {
-        if (row > 0)
-        {
-            return (order, row - 1);
-        }
-
-        return order > 0 ? (order - 1, song.RowsPerPattern - 1) : null;
     }
 }

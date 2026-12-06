@@ -244,6 +244,6 @@ public sealed class PlaybackSessionTests
 
     private static PlaybackSnapshot Snapshot(int order = 0, bool hasEnded = false)
     {
-        return new PlaybackSnapshot(0, order, 0, 0, 0, 6, 125, TimeSpan.Zero, hasEnded, Array.Empty<ChannelSnapshot>());
+        return new PlaybackSnapshot(0, order, 0, 0, 0, 6, 125, TimeSpan.Zero, hasEnded, Array.Empty<ChannelSnapshot>(), order, 1, Array.Empty<PlayedRow>());
     }
 }
