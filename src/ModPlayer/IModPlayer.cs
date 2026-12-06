@@ -14,6 +14,22 @@ public interface IModPlayer
     void Stop();
 
     /// <summary>
+    ///     Pozastaví přehrávání; <see cref="Resume" /> nebo <see cref="Play" /> pokračuje tam, kde se přestalo. Bez
+    ///     přehrávání nedělá nic.
+    /// </summary>
+    void Pause();
+
+    /// <summary>
+    ///     Pokračuje v pozastaveném přehrávání.
+    /// </summary>
+    void Resume();
+
+    /// <summary>
+    ///     Přehrávání je pozastavené.
+    /// </summary>
+    bool IsPaused { get; }
+
+    /// <summary>
     ///     Nastaví oddělení kanálů pro režim <see cref="ChannelsVariation.StereoPan" />: 100 je plné stereo s pevným
     ///     rozložením kanálů Amigy (stopy 1 a 4 vlevo, 2 a 3 vpravo), 0 je mono. Mezi nimi se do každého kanálu
     ///     přimíchá (100 - hodnota) / 200 protějšího kanálu. Hodnota mimo rozsah se omezí na 0 až 100.
@@ -21,6 +37,10 @@ public interface IModPlayer
     /// <param name="newStereoPanValue">Oddělení kanálů 0 až 100.</param>
     void SetStereoPan(int newStereoPanValue);
 
+    /// <summary>
+    ///     Přeskočí na začátek (řádek 0) zadané pozice v pořadí patternů. Skok se provede na konci právě hraného ticku.
+    /// </summary>
+    /// <param name="newOrderNumber">Pozice od 0 do délky skladby - 1, jinak <see cref="ArgumentOutOfRangeException" />.</param>
     void JumpToOrder(int newOrderNumber);
 
     /// <summary>

@@ -80,4 +80,71 @@ public sealed class PlaybackControlTests
         _createdPlayers[0].Received(1).Stop();
         _createdPlayers[0].Received(1).Dispose();
     }
+
+    // Pause pozastaví zvukový výstup, nezastaví ho. Chrání pauzu, po které se pokračuje tam, kde se přestalo, a ne
+    // znovu od místa, kam už mixer napočítal buffer dopředu.
+    [Fact]
+    public void Pause_WhilePlaying_PausesWavePlayer()
+    {
+        _player.Play();
+
+        _player.Pause();
+
+        _createdPlayers[0].Received(1).Pause();
+        _createdPlayers[0].DidNotReceive().Stop();
+        _player.IsPaused.Should().BeTrue();
+    }
+
+    // Resume po pauze rozjede stejný zvukový výstup (NAudio z pauzy pokračuje voláním Play). Chrání před založením
+    // druhého výstupu, který by hrál souběžně s prvním.
+    [Fact]
+    public void Resume_AfterPause_ContinuesSameWavePlayer()
+    {
+        _player.Play();
+        _player.Pause();
+
+        _player.Resume();
+
+        _createdPlayers.Should().ContainSingle();
+        _createdPlayers[0].Received(2).Play();
+        _player.IsPaused.Should().BeFalse();
+    }
+
+    // Play během pauzy pokračuje stejně jako Resume. Chrání před ignorovaným Play, protože přehrávač „pořád hraje“.
+    [Fact]
+    public void Play_WhilePaused_Resumes()
+    {
+        _player.Play();
+        _player.Pause();
+
+        _player.Play();
+
+        _createdPlayers.Should().ContainSingle();
+        _createdPlayers[0].Received(2).Play();
+        _player.IsPaused.Should().BeFalse();
+    }
+
+    // Pauza bez přehrávání nic nedělá. Chrání před příznakem pauzy, který by po pozdějším Play zůstal viset.
+    [Fact]
+    public void Pause_WhenNotPlaying_DoesNothing()
+    {
+        _player.Pause();
+
+        _player.IsPaused.Should().BeFalse();
+        _createdPlayers.Should().BeEmpty();
+    }
+
+    // Stop během pauzy pauzu ukončí. Chrání další Play, které má založit nový výstup, ne obnovovat starý.
+    [Fact]
+    public void Stop_WhilePaused_ClearsPause()
+    {
+        _player.Play();
+        _player.Pause();
+
+        _player.Stop();
+        _player.Play();
+
+        _player.IsPaused.Should().BeFalse();
+        _createdPlayers.Should().HaveCount(2);
+    }
 }

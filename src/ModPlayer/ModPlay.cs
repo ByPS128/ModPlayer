@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Collections.Concurrent;
 using ModPlayer.Models;
 using NAudio.Wave;
 
@@ -26,6 +27,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private int _speed; // Speed of mod being played
     private int _stereoPanValue;
     private bool _isCurrentlyPlaying;
+    private bool _isPaused;
 
     /// <summary>
     ///     Surround sound is accomplished in part by mixing each channel into the other channel with a small
@@ -40,6 +42,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private TrackData[] _trackData = null!; // Stores info for each track being played
     private IWavePlayer? _wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
     private readonly Func<IWavePlayer> _wavePlayerFactory;
+
+    // Příkazy z jiných vláken, které mění pozici přehrávání; provede je vlákno zvuku na hranici ticku.
+    private readonly ConcurrentQueue<Action> _pendingCommands = new();
 
     private int[][] _volumeTable = null!;
 
@@ -82,6 +87,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // See if I'm already playing
         if (_isCurrentlyPlaying)
         {
+            // Z pauzy se pokračuje stejným výstupem, nový by zahodil buffer, který už mixer napočítal.
+            Resume();
             return;
         }
 
@@ -101,6 +108,36 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         _wavePlayer?.Dispose();
         _wavePlayer = null;
         _isCurrentlyPlaying = false;
+        _isPaused = false;
+    }
+
+    /// <inheritdoc />
+    public bool IsPaused => _isPaused;
+
+    /// <inheritdoc />
+    public void Pause()
+    {
+        if (_isCurrentlyPlaying is false || _isPaused || _wavePlayer is null)
+        {
+            return;
+        }
+
+        // Výstup se jen pozastaví: zvukovka přestane hrát hned, ne až dohraje buffer, a pozice přehrávání zůstane.
+        _wavePlayer.Pause();
+        _isPaused = true;
+    }
+
+    /// <inheritdoc />
+    public void Resume()
+    {
+        if (_isPaused is false || _wavePlayer is null)
+        {
+            return;
+        }
+
+        // NAudio obnoví pozastavený výstup voláním Play.
+        _wavePlayer.Play();
+        _isPaused = false;
     }
 
     public WaveFormat WaveFormat { get; private set; }
@@ -191,6 +228,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Only move on to the next tick if we finished mixing the last
             if (_tickSamplesLeft == 0)
             {
+                ApplyPendingCommands();
+
                 // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
                 _tickSamplesLeft = NextTickSamples();
 

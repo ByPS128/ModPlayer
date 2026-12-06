@@ -10,7 +10,30 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void JumpToOrder(int newOrderNumber)
     {
-        _order = newOrderNumber;
+        if (newOrderNumber < 0 || newOrderNumber >= _song.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(newOrderNumber), newOrderNumber, $"The order has to be from 0 to {_song.Length - 1}.");
+        }
+
+        // Pozici čte a mění vlákno zvuku, skok proto provede ono samo na hranici ticku (ApplyPendingCommands).
+        _pendingCommands.Enqueue(() =>
+        {
+            _order = newOrderNumber;
+            _row = 0;
+            _tick = 0;
+            _patternDelay = 0;
+        });
+    }
+
+    /// <summary>
+    ///     Provede příkazy zadané z jiných vláken (skok na order). Volá se jen na hranici ticku z vlákna zvuku.
+    /// </summary>
+    private void ApplyPendingCommands()
+    {
+        while (_pendingCommands.TryDequeue(out var command))
+        {
+            command();
+        }
     }
 
     /// <inheritdoc />
@@ -80,6 +103,9 @@ public sealed partial class ModPlay
         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
         _tick = 0;
         _patternDelay = 0; // Effect EEx
+
+        // Příkazy zadané pro předchozí skladbu už neplatí.
+        _pendingCommands.Clear();
 
         // If we're playying in surround then clear the delay buffers
         if (_channelsKind == ChannelsVariation.Surround)
