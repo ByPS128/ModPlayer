@@ -673,11 +673,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Cut note
                         case 0x0C:
-                            break; // tick effect
+                            // Ořez v ticku 0 (EC0) se musí provést tady, efekty ticku se v ticku 0 nevolají.
+                            // Ostatní ticky řeší UpdateEffects.
+                            if (effectParameterY == 0)
+                            {
+                                _trackData[track].Volume = 0;
+                                _trackData[track].MixVolume = 0;
+                            }
+
+                            break;
 
                         // Delay note
                         case 0x0D:
-                            _trackData[track].MixVolume = 0;
+                            // ED0 notu nezpožďuje; ztlumení by v ticku 0 už nikdo neodblokoval.
+                            if (effectParameterY > 0)
+                            {
+                                _trackData[track].MixVolume = 0;
+                            }
+
                             break;
 
                         // Pattern delay
