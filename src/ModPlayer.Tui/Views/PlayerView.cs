@@ -246,8 +246,10 @@ internal sealed class PlayerView : View
         var filled = (int) Math.Round(progress * barWidth);
         Put(1, 2, new string('█', filled) + new string('·', barWidth - filled), Palette.Progress);
 
-        var settings = $" Volume {player.MasterVolume}   Pan {player.StereoPan}   Resampling {OnOff(player.ResamplingEnabled)}   " +
-                       $"Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}";
+        // Hlasitost a pan s rozsahem: dílek ukazatele je jeden krok klávesy (hlasitost 4, pan 10).
+        var settings = $" Volume [{DisplayText.LevelBar(player.MasterVolume, SongConstants.VolumeMax, 16)}] {player.MasterVolume}/{SongConstants.VolumeMax}   " +
+                       $"Pan [{DisplayText.LevelBar(player.StereoPan, 100, 10)}] {player.StereoPan}/100   " +
+                       $"Resampling {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}";
         Put(0, 3, settings, Palette.Label);
         var x = settings.Length + 3;
         if (player.IsPaused)

@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using ModPlayer.SongLoaders;
 using ModPlayer.Tui.Logic;
+using Terminal.Gui.Drawing;
 using Terminal.Gui.Input;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using Attribute = Terminal.Gui.Drawing.Attribute;
 
 namespace ModPlayer.Tui.Views;
 
@@ -27,6 +30,7 @@ internal sealed class BrowserView : View
     private readonly ListView _list;
     private readonly SongInfoView _info;
     private readonly Dictionary<string, SongInfo> _infoCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SongSupport _support = new(SongLoader.LoadFromFile);
     private IReadOnlyList<DirectoryEntry> _entries = Array.Empty<DirectoryEntry>();
     private string _directory;
 
@@ -40,6 +44,7 @@ internal sealed class BrowserView : View
         _info = new SongInfoView(session) { X = Pos.Right(_list) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1) };
         _list.ValueChanged += (_, _) => ShowSelectedInfo();
         _list.Accepted += (_, _) => ActivateSelected();
+        _list.RowRender += OnRowRender;
         Add(_list, _info);
 
         Open(directory, selectFile);
@@ -48,9 +53,12 @@ internal sealed class BrowserView : View
     public event EventHandler<SongChosenEventArgs>? SongChosen;
 
     /// <summary>
-    ///     Soubory aktuální složky v pořadí seznamu: z nich se po vybrané skladbě pokračuje.
+    ///     Hratelné soubory aktuální složky v pořadí seznamu: z nich se po vybrané skladbě pokračuje.
     /// </summary>
-    public IReadOnlyList<string> Files => _entries.Where(entry => entry.Kind == DirectoryEntryKind.File).Select(entry => entry.Path).ToList();
+    public IReadOnlyList<string> Files => _entries
+        .Where(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true })
+        .Select(entry => entry.Path)
+        .ToList();
 
     /// <summary>
     ///     Spustí skladbu, kterou výběr ukazuje (start s cestou ke skladbě v příkazové řádce).
@@ -90,7 +98,7 @@ internal sealed class BrowserView : View
     {
         try
         {
-            _entries = SongDirectory.List(directory);
+            _entries = SongDirectory.List(directory, _support.IsSupported);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -107,8 +115,8 @@ internal sealed class BrowserView : View
             : _entries.ToList().FindIndex(entry => string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase));
         if (selected < 0)
         {
-            // Bez určené položky první soubor (ne „..“), ať jde rovnou hrát.
-            selected = Math.Max(0, _entries.ToList().FindIndex(entry => entry.Kind == DirectoryEntryKind.File));
+            // Bez určené položky první hratelný soubor (ne „..“), ať jde rovnou hrát.
+            selected = Math.Max(0, _entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
         }
 
         _list.SelectedItem = _entries.Count > 0 ? selected : null;
@@ -141,10 +149,29 @@ internal sealed class BrowserView : View
                 Open(entry.Path, null);
                 break;
             default:
-                var files = Files;
-                SongChosen?.Invoke(this, new SongChosenEventArgs(files, files.ToList().IndexOf(entry.Path)));
+                // Nepodporovaný soubor se nehraje; proč, ukazují informace vpravo.
+                if (entry.IsSupported)
+                {
+                    var files = Files;
+                    SongChosen?.Invoke(this, new SongChosenEventArgs(files, files.ToList().IndexOf(entry.Path)));
+                }
+
                 break;
         }
+    }
+
+    /// <summary>
+    ///     Nepodporované soubory šedě na pozadí seznamu; vybraný řádek si nechá barvu výběru.
+    /// </summary>
+    private void OnRowRender(object? sender, ListViewRowEventArgs e)
+    {
+        if (e.Row < 0 || e.Row >= _entries.Count || _entries[e.Row].IsSupported || e.Row == _list.SelectedItem)
+        {
+            return;
+        }
+
+        var normal = _list.GetAttributeForRole(VisualRole.Normal);
+        e.RowAttribute = new Attribute(new Color(ColorName16.DarkGray), normal.Background);
     }
 
     private void ShowSelectedInfo()
@@ -158,7 +185,7 @@ internal sealed class BrowserView : View
         var path = _entries[index].Path;
         if (_infoCache.TryGetValue(path, out var info) is false)
         {
-            info = SongInfo.Load(path, ModPlayer.SongLoaders.SongLoader.LoadFromFile);
+            info = SongInfo.Load(path, SongLoader.LoadFromFile);
             _infoCache[path] = info;
         }
 

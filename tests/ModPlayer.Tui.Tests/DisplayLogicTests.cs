@@ -62,6 +62,19 @@ public sealed class DisplayLogicTests
         DisplayText.Time(null).Should().Be("--:--");
     }
 
+    // Ukazatel úrovně má plné dílky podle podílu z maxima a zbytek teček, takže je vidět hodnota i rozsah.
+    // Chrání ukazatele hlasitosti (0 až 64, dílek = krok 4) a panu (0 až 100, dílek = krok 10).
+    [Theory]
+    [InlineData(32, 64, 16, "■■■■■■■■········")]
+    [InlineData(0, 64, 16, "················")]
+    [InlineData(64, 64, 16, "■■■■■■■■■■■■■■■■")]
+    [InlineData(50, 100, 10, "■■■■■·····")]
+    [InlineData(4, 64, 16, "■···············")]
+    public void LevelBar_ShowsShareOfMaximum(int value, int maximum, int width, string expected)
+    {
+        DisplayText.LevelBar(value, maximum, width).Should().Be(expected);
+    }
+
     // Název skladby z MOD souboru je doplněný nulovými bajty; ty se v terminálu nesmí vypsat.
     [Fact]
     public void Clean_RemovesControlCharacters()

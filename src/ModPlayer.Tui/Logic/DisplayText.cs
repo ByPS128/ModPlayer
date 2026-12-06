@@ -28,6 +28,15 @@ internal static class DisplayText
     }
 
     /// <summary>
+    ///     Ukazatel úrovně: plné dílky podle podílu hodnoty z maxima (zaokrouhleno), zbytek tečky.
+    /// </summary>
+    public static string LevelBar(int value, int maximum, int width)
+    {
+        var filled = maximum <= 0 ? 0 : (int) Math.Round((double) Math.Clamp(value, 0, maximum) / maximum * width);
+        return new string('■', filled) + new string('·', width - filled);
+    }
+
+    /// <summary>
     ///     Text oříznutý nebo doplněný mezerami na přesnou šířku.
     /// </summary>
     public static string Fit(string text, int width)
