@@ -87,7 +87,8 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
             _song.Instruments[i].FineTune = -((short) ReadAmigaWord(songData, ref index) / 2);
             _song.Instruments[i].Length = ReadAmigaWord(songData, ref index);
             index++; // Skip one useless byte
-            _song.Instruments[i].Volume = songData[index++];
+            // Hlasitost nad 64 by při přehrání indexovala mimo tabulku hlasitostí, omezí se na 64 jako u MOD.
+            _song.Instruments[i].Volume = Math.Min((int) songData[index++], SongConstants.VolumeMax);
             _song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopEnd = _song.Instruments[i].LoopStart + _song.Instruments[i].LoopLength;

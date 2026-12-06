@@ -84,7 +84,8 @@ public class ModLoader : Loaderbase, ISongLoader
                 _song.Instruments[i].FineTune -= 16;
             }
     
-            _song.Instruments[i].Volume = songData[index++];
+            // Hlasitost nad 64 by při přehrání indexovala mimo tabulku hlasitostí, ProTracker ji omezí na 64.
+            _song.Instruments[i].Volume = Math.Min((int) songData[index++], SongConstants.VolumeMax);
             _song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopEnd = _song.Instruments[i].LoopStart + _song.Instruments[i].LoopLength;

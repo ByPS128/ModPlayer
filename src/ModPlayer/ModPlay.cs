@@ -519,7 +519,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Set Volume
                 case 0x0C:
-                    _trackData[track].Volume = note.EffectParameters;
+                    // ProTracker hlasitost nad 64 omezí. Skladby s takovou hodnotou existují (C91 ve space_debris.mod)
+                    // a vyšší hlasitost by indexovala mimo tabulku hlasitostí.
+                    _trackData[track].Volume = Math.Min(note.EffectParameters, SongConstants.VolumeMax);
                     _trackData[track].MixVolume = _trackData[track].Volume;
                     break;
 
