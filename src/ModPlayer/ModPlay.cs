@@ -199,14 +199,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
-        // At this point the sound buffers are all 16-bit signed samples. If we are playing 8-bit signed samples
-        // then we need to convert them by shifting right by 8 (SAMPLE_SHIFT) and adding 128 (BIAS). We also need to
-        // clip each sample to it's appropriate range. The following defines ensure that the mixing routines take
-        // care of all this for us regardless of the current playback mode.
-        var sampleShift = WaveFormat.BitsPerSample == 8 ? 8 : 0;
-        var bias = WaveFormat.BitsPerSample == 8 ? 128 : 0;
-        var lowClip = WaveFormat.BitsPerSample == 8 ? 0 : -0x8000;
-        var hiClip = WaveFormat.BitsPerSample == 8 ? 255 : 0x7FFF;
+        // Kanály se skládají vždy v 16bitovém rozsahu se znaménkem, na 8 bitů bez znaménka se převádí až při zápisu
+        // do výstupu (Write8bitSamplesToBuffer). Kdyby se bias 128 přičítal už tady, stereo pan by ho sečetl z obou
+        // kanálů dvakrát.
+        const int sampleShift = 0;
+        const int bias = 0;
+        const int lowClip = -0x8000;
+        const int hiClip = 0x7FFF;
 
         var rentedMixedOutputArray = pool.Rent(currentPositionInOutputBuffer * WaveFormat.Channels); // Rent() may return an array larger than I ordered.
         var mixedOutputBuffer = rentedMixedOutputArray.AsSpan(0, currentPositionInOutputBuffer * WaveFormat.Channels); // This is how I make sure I'm working with a correctly sized rented array.
@@ -280,7 +279,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
             if (WaveFormat.BitsPerSample == 8)
             {
-                Write8bitSamplesToBuffer(mixedOutputBuffer, buffer.AsSpan(offset, samplesCount - samplesToMix));
+                // Délka výstupu v bajtech = snímky * kanály; samotný počet snímků by u sterea nestačil.
+                Write8bitSamplesToBuffer(mixedOutputBuffer, buffer.AsSpan(offset, (samplesCount - samplesToMix) * bufferBytesPerPosition));
             }
             else
             {

@@ -125,13 +125,12 @@ public sealed partial class ModPlay
         return value < lowClip ? lowClip : value > hiClip ? hiClip : value;
     }
 
-    private void Write8bitSamplesToBuffer(Span<int> local8BitBuffer, Span<byte> outputWaveBuffer)
+    private void Write8bitSamplesToBuffer(Span<int> local16BitBuffer, Span<byte> outputWaveBuffer)
     {
-        for (var i = 0; i < local8BitBuffer.Length; i++)
+        // 8bitový PCM je bez znaménka: horní bajt 16bitového vzorku posunutý o 128 (ticho = 128).
+        for (var i = 0; i < local16BitBuffer.Length; i++)
         {
-            var sample = local8BitBuffer[i];
-            outputWaveBuffer[i] = (byte) (sample & 0xFF);
-            //outputWaveBuffer[i] = (byte) (sample ^ 0x80);
+            outputWaveBuffer[i] = (byte) ((local16BitBuffer[i] >> 8) + 128);
         }
     }
 
