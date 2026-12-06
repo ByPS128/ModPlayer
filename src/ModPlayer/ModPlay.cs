@@ -36,19 +36,36 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private int _tick; // Current tick number (there are "_speed" ticks between each row)
     private int _tickSamplesLeft; // Number of samples left to mix for the current tick
+    private double _tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
     private TrackData[] _trackData = null!; // Stores info for each track being played
-    private WaveOutEvent? _waveEvent; // The WaveOutEvent object used to play the mod
+    private IWavePlayer? _wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
+    private readonly Func<IWavePlayer> _wavePlayerFactory;
 
     private int[][] _volumeTable = null!;
 
     internal int NumberOfBands = 0;
     internal Equalizer? Equalizer;
 
-    public ModPlay()
+    public ModPlay() : this(() => new WaveOutEvent())
     {
     }
 
+    /// <summary>
+    ///     Přehrávač se zvukovým výstupem z továrny; testy tak ověří Play a Stop bez zvukové karty.
+    /// </summary>
+    internal ModPlay(Func<IWavePlayer> wavePlayerFactory)
+    {
+        _wavePlayerFactory = wavePlayerFactory;
+    }
+
     public bool ResamplingEnabled { get; set; } = false;
+
+    /// <summary>
+    ///     Pozice v pořadí patternů a řádek, které přehrávač naposledy načetl ke hraní (pro testy a diagnostiku).
+    /// </summary>
+    internal int LastPlayedOrder { get; private set; }
+
+    internal int LastPlayedRow { get; private set; }
 
     public void Dispose()
     {
@@ -71,18 +88,19 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // If our device is already open then close it
         Stop();
 
-        // Open the playback device and start playing
-        var waveOut = new WaveOutEvent();
-        waveOut.Init(this);
-        waveOut.Play();
+        // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
+        _wavePlayer = _wavePlayerFactory();
+        _wavePlayer.Init(this);
+        _wavePlayer.Play();
         _isCurrentlyPlaying = true;
     }
 
     public void Stop()
     {
-        _waveEvent?.Stop();
-        _waveEvent?.Dispose();
-        _waveEvent = null;
+        _wavePlayer?.Stop();
+        _wavePlayer?.Dispose();
+        _wavePlayer = null;
+        _isCurrentlyPlaying = false;
     }
 
     public WaveFormat WaveFormat { get; private set; }
@@ -106,14 +124,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// <returns>We return the number of bytes written</returns>
     public int Read(byte[] buffer, int offset, int count)
     {
-        Console.Write(".");
-
-        // Calculate the number of samples per tick.
-        // The number of ticks is not constant and changes depending on the "speed" setting. For example, if "speed"
-        // is set to 6, it means that each line of the pattern will have 6 ticks. This value can be dynamically changed
-        // during the song using effects that change the playback speed.
-        var samplesPerBeat = WaveFormat.SampleRate / (_beatsPerMinute * 2 / 5);
-
         // Calculate the number of samples per tick
         var outputBufferSize = count - offset;
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
@@ -140,8 +150,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Only move on to the next tick if we finished mixing the last
             if (_tickSamplesLeft == 0)
             {
-                // Set the number of samples to mix in next tick chunk
-                _tickSamplesLeft = samplesPerBeat;
+                // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
+                _tickSamplesLeft = NextTickSamples();
 
                 // If we're on tick 0 then update the row
                 if (_tick == 0)
@@ -154,6 +164,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         // Get this row
                         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
+                        LastPlayedOrder = _order;
+                        LastPlayedRow = _row;
 
                         // Set up for next row (effect might change these values later)
                         _row++;
@@ -199,14 +211,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
-        // At this point the sound buffers are all 16-bit signed samples. If we are playing 8-bit signed samples
-        // then we need to convert them by shifting right by 8 (SAMPLE_SHIFT) and adding 128 (BIAS). We also need to
-        // clip each sample to it's appropriate range. The following defines ensure that the mixing routines take
-        // care of all this for us regardless of the current playback mode.
-        var sampleShift = WaveFormat.BitsPerSample == 8 ? 8 : 0;
-        var bias = WaveFormat.BitsPerSample == 8 ? 128 : 0;
-        var lowClip = WaveFormat.BitsPerSample == 8 ? 0 : -0x8000;
-        var hiClip = WaveFormat.BitsPerSample == 8 ? 255 : 0x7FFF;
+        // Kanály se skládají vždy v 16bitovém rozsahu se znaménkem, na 8 bitů bez znaménka se převádí až při zápisu
+        // do výstupu (Write8bitSamplesToBuffer). Kdyby se bias 128 přičítal už tady, stereo pan by ho sečetl z obou
+        // kanálů dvakrát.
+        const int sampleShift = 0;
+        const int bias = 0;
+        const int lowClip = -0x8000;
+        const int hiClip = 0x7FFF;
 
         var rentedMixedOutputArray = pool.Rent(currentPositionInOutputBuffer * WaveFormat.Channels); // Rent() may return an array larger than I ordered.
         var mixedOutputBuffer = rentedMixedOutputArray.AsSpan(0, currentPositionInOutputBuffer * WaveFormat.Channels); // This is how I make sure I'm working with a correctly sized rented array.
@@ -235,9 +246,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         if (_channelsKind == ChannelsVariation.StereoPan)
                         {
+                            // Oddělení kanálů 100 je plné stereo Amigy, 0 je mono (oba kanály dostanou průměr).
+                            // Podíl protějšího kanálu je (100 - oddělení) / 200, celková hlasitost se nemění.
+                            var crossMix = 100 - _stereoPanValue;
                             var tempSample = leftSample;
-                            leftSample = leftSample + rightSample / (_stereoPanValue / 100 + 1);
-                            rightSample = rightSample + tempSample / (_stereoPanValue / 100 + 1);
+                            leftSample = (leftSample * (200 - crossMix) + rightSample * crossMix) / 200;
+                            rightSample = (rightSample * (200 - crossMix) + tempSample * crossMix) / 200;
                         }
 
                         mixedOutputBuffer[j] = Clip(leftSample, lowClip, hiClip);
@@ -280,7 +294,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
             if (WaveFormat.BitsPerSample == 8)
             {
-                Write8bitSamplesToBuffer(mixedOutputBuffer, buffer.AsSpan(offset, samplesCount - samplesToMix));
+                // Délka výstupu v bajtech = snímky * kanály; samotný počet snímků by u sterea nestačil.
+                Write8bitSamplesToBuffer(mixedOutputBuffer, buffer.AsSpan(offset, (samplesCount - samplesToMix) * bufferBytesPerPosition));
             }
             else
             {
@@ -310,10 +325,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             _volumeTable[i] = new int[256];
             for (var j = 0; j < 256; j++)
             {
+                // Bajt vzorku je 8bitový se znaménkem (dvojkový doplněk): 128 až 255 znamená -128 až -1.
                 var vol = j;
                 if (vol >= 128)
                 {
-                    vol -= 255 - 1;
+                    vol -= 256;
                 }
 
                 _volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
@@ -519,7 +535,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Set Volume
                 case 0x0C:
-                    _trackData[track].Volume = note.EffectParameters;
+                    // ProTracker hlasitost nad 64 omezí. Skladby s takovou hodnotou existují (C91 ve space_debris.mod)
+                    // a vyšší hlasitost by indexovala mimo tabulku hlasitostí.
+                    _trackData[track].Volume = Math.Min(note.EffectParameters, SongConstants.VolumeMax);
                     _trackData[track].MixVolume = _trackData[track].Volume;
                     break;
 
@@ -655,11 +673,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Cut note
                         case 0x0C:
-                            break; // tick effect
+                            // Ořez v ticku 0 (EC0) se musí provést tady, efekty ticku se v ticku 0 nevolají.
+                            // Ostatní ticky řeší UpdateEffects.
+                            if (effectParameterY == 0)
+                            {
+                                _trackData[track].Volume = 0;
+                                _trackData[track].MixVolume = 0;
+                            }
+
+                            break;
 
                         // Delay note
                         case 0x0D:
-                            _trackData[track].MixVolume = 0;
+                            // ED0 notu nezpožďuje; ztlumení by v ticku 0 už nikdo neodblokoval.
+                            if (effectParameterY > 0)
+                            {
+                                _trackData[track].MixVolume = 0;
+                            }
+
                             break;
 
                         // Pattern delay
@@ -830,7 +861,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         // Retrig note
                         case 0x9:
-                            if (_tick % effectParameterY == effectParameterY - 1)
+                            // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
+                            if (effectParameterY > 0 && _tick % effectParameterY == effectParameterY - 1)
                             {
                                 _trackData[track].InInstrumentPosition = 0;
                             }
@@ -877,10 +909,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        var sineIndex = (_trackData[track].SinePosition & (SongConstants.SinusTable64High - SongConstants.SinusTable64Low)) + SongConstants.SinusTable64Low;
-        var vibratoAdjustment = Clip((_trackData[track].TremoloDepth * SongConstants.SineTable64[sineIndex]) >> 6, SongConstants.VolumeMin, SongConstants.VolumeMax); // div64
+        // Pozice se maskuje na 64 kroků tabulky (0 až 63); celá perioda tremola trvá 64 / rychlost ticků.
+        var sine = SongConstants.SineTable64[_trackData[track].SinePosition & (SongConstants.SineTable64.Length - 1)];
 
-        _trackData[track].MixVolume = vibratoAdjustment;
+        // Jako v ProTrackeru: odchylka |sinus| * hloubka / 64 se přičte k hlasitosti nástroje, v záporné půlvlně odečte.
+        var volumeAdjustment = Math.Sign(sine) * ((Math.Abs(sine) * _trackData[track].TremoloDepth) >> 6);
+        _trackData[track].MixVolume = Clip(_trackData[track].Volume + volumeAdjustment, SongConstants.VolumeMin, SongConstants.VolumeMax);
         _trackData[track].SinePosition += _trackData[track].TremoloSpeed;
     }
 

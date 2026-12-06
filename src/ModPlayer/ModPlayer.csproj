@@ -12,6 +12,12 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Testy a benchmarky pracují s interním stavem přehrávače a loaderů. -->
+      <InternalsVisibleTo Include="ModPlayer.Tests" />
+      <InternalsVisibleTo Include="ModPlayer.Benchmarks" />
+    </ItemGroup>
+
+    <ItemGroup>
       <Folder Include="Mods\TestFiles\Vibrato\" />
     </ItemGroup>
 

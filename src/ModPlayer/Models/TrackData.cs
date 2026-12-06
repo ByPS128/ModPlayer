@@ -116,6 +116,8 @@ public record TrackData
 
     /// <summary>
     /// The number of remaining hops to the Pattern Loop Label.
+    /// Hodnota -1 znamená „smyčka neběží“; E60 si začátek smyčky zapamatuje jen v tomto stavu, proto se jím musí
+    /// i začínat, jinak by se první smyčka na kanálu přeskočila.
     /// </summary>
-    public int PatternLoopCount { get; set; }
+    public int PatternLoopCount { get; set; } = -1;
 }

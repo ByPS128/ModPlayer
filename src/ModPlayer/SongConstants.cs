@@ -2,9 +2,6 @@
 
 public static class SongConstants
 {
-    internal const int SinusTable64Low = 0;
-    internal const int SinusTable64High = 64;
-
     public const int VolumeMin = 0;
     public const int VolumeMax = 64;
 

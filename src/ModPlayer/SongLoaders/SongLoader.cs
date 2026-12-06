@@ -4,16 +4,17 @@ namespace ModPlayer.SongLoaders;
 
 public static class SongLoader
 {
-    private static List<ISongLoader> _loaders = new ();
-
-    static SongLoader()
+    // Loader skládá skladbu do své instance, proto se pro každé načtení vytváří nový. Sdílená instance by druhým
+    // načtením přepsala skladbu vrácenou z prvního a souběžná načtení by si skladbu navzájem rozbila.
+    // Pořadí je priorita: UnicLoader nemá v souboru značku formátu, proto je poslední.
+    private static readonly Func<ISongLoader>[] _loaderFactories =
     {
-        _loaders.Add(new ModLoader());        
-        _loaders.Add(new FastTrackerLoader());        
-        _loaders.Add(new StarTrackerLoader());        
-        _loaders.Add(new OctalyzerLoader());        
-        _loaders.Add(new UnicLoader());        
-    }
+        () => new ModLoader(),
+        () => new FastTrackerLoader(),
+        () => new StarTrackerLoader(),
+        () => new OctalyzerLoader(),
+        () => new UnicLoader()
+    };
 
      public static Song LoadFromFile(string songFileName)
      {
@@ -38,8 +39,9 @@ public static class SongLoader
 
     private static ISongLoader GetLoader(Span<byte> songData)
     {
-        foreach (var loader in _loaders)
+        foreach (var createLoader in _loaderFactories)
         {
+            var loader = createLoader();
             if (loader.CanHandle(songData))
             {
                 return loader;

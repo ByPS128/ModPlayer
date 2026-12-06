@@ -14,10 +14,11 @@ public interface IModPlayer
     void Stop();
 
     /// <summary>
-    ///     Sets the mixing of the left channel to the right and vice versa according to the weight of the stereo pan value,
-    ///     which is in the range 0..100.
+    ///     Nastaví oddělení kanálů pro režim <see cref="ChannelsVariation.StereoPan" />: 100 je plné stereo s pevným
+    ///     rozložením kanálů Amigy (stopy 1 a 4 vlevo, 2 a 3 vpravo), 0 je mono. Mezi nimi se do každého kanálu
+    ///     přimíchá (100 - hodnota) / 200 protějšího kanálu. Hodnota mimo rozsah se omezí na 0 až 100.
     /// </summary>
-    /// <param name="newStereoPanValue">Range 0..100</param>
+    /// <param name="newStereoPanValue">Oddělení kanálů 0 až 100.</param>
     void SetStereoPan(int newStereoPanValue);
 
     void JumpToOrder(int newOrderNumber);

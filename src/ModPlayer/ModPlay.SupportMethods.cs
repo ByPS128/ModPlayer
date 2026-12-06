@@ -25,7 +25,7 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void SetStereoPan(int newStereoPanValue)
     {
-        _stereoPanValue = newStereoPanValue;
+        _stereoPanValue = Math.Clamp(newStereoPanValue, 0, 100);
     }
 
     public void SetEqualizer(int numberOfBands)
@@ -74,6 +74,7 @@ public sealed partial class ModPlay
         _speed = 6;
         _beatsPerMinute = 125;
         _tickSamplesLeft = 0;
+        _tickSamplesFraction = 0;
         _order = 0;
         _row = 0;
         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
@@ -97,7 +98,8 @@ public sealed partial class ModPlay
     public void WriteWaveData(Stream waveOut, int milliseconds)
     {
         var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
-        var totalBytesNeeded = WaveFormat.SampleRate * milliseconds * bufferBytesPerPosition / 2 * 2;
+        // Počet snímků = frekvence * ms / 1000; v long, protože už 44 100 * 120 000 se do int nevejde.
+        var totalBytesNeeded = (long) WaveFormat.SampleRate * milliseconds / 1000 * bufferBytesPerPosition;
 
         var bufferLength = WaveFormat.SampleRate / 8; // Buffer size for 1/8 second of audio
         var doubleBufferLength = bufferLength * WaveFormat.Channels;
@@ -105,10 +107,12 @@ public sealed partial class ModPlay
         var buffer = pool.Rent(doubleBufferLength); // 2 bytes per sample
         try
         {
-            var bytesGenerated = 0;
+            // Blok zarovnaný na celé snímky, jinak by Read vrátil méně bajtů, než se čeká.
+            var chunkBytes = buffer.Length - buffer.Length % bufferBytesPerPosition;
+            var bytesGenerated = 0L;
             while (bytesGenerated < totalBytesNeeded)
             {
-                var bytesToGenerate = Math.Min(buffer.Length, totalBytesNeeded - bytesGenerated);
+                var bytesToGenerate = (int) Math.Min(chunkBytes, totalBytesNeeded - bytesGenerated);
                 var bytesRead = Read(buffer, 0, bytesToGenerate);
                 waveOut.Write(buffer, 0, bytesRead);
                 bytesGenerated += bytesRead;
@@ -120,18 +124,30 @@ public sealed partial class ModPlay
         }
     }
 
+    /// <summary>
+    ///     Počet vzorků dalšího ticku. Tick trvá 2,5 / BPM sekundy (časování ProTrackeru přes časovač CIA), při BPM 125
+    ///     a 44 100 Hz přesně 882 vzorků. Obecně to celé číslo není, zlomek se proto přenáší do dalšího ticku, aby
+    ///     skladba tempem neujížděla.
+    /// </summary>
+    private int NextTickSamples()
+    {
+        _tickSamplesFraction += WaveFormat.SampleRate * 5.0 / (_beatsPerMinute * 2);
+        var samples = (int) _tickSamplesFraction;
+        _tickSamplesFraction -= samples;
+        return samples;
+    }
+
     private int Clip(int value, int lowClip, int hiClip)
     {
         return value < lowClip ? lowClip : value > hiClip ? hiClip : value;
     }
 
-    private void Write8bitSamplesToBuffer(Span<int> local8BitBuffer, Span<byte> outputWaveBuffer)
+    private void Write8bitSamplesToBuffer(Span<int> local16BitBuffer, Span<byte> outputWaveBuffer)
     {
-        for (var i = 0; i < local8BitBuffer.Length; i++)
+        // 8bitový PCM je bez znaménka: horní bajt 16bitového vzorku posunutý o 128 (ticho = 128).
+        for (var i = 0; i < local16BitBuffer.Length; i++)
         {
-            var sample = local8BitBuffer[i];
-            outputWaveBuffer[i] = (byte) (sample & 0xFF);
-            //outputWaveBuffer[i] = (byte) (sample ^ 0x80);
+            outputWaveBuffer[i] = (byte) ((local16BitBuffer[i] >> 8) + 128);
         }
     }
 
@@ -149,13 +165,15 @@ public sealed partial class ModPlay
     /// <summary>
     ///     This method converts Amiga frequency (period) to frequency in Hz
     /// </summary>
-    private static float Period2Frequency(float period)
+    internal static float Period2Frequency(float period)
     {
         if (period == 0)
         {
             return 0;
         }
 
-        return 7027730.742134f / (period * 2);
+        // Hodiny PAL Amigy 7 093 789,2 Hz; Paula přehrává vzorek rychlostí (hodiny / 2) / perioda, stejně jako
+        // referenční ProTracker a Bassoon Tracker.
+        return 7093789.2f / (period * 2);
     }
 }

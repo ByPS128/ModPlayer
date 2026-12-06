@@ -2,33 +2,46 @@
 
 public class Equalizer
 {
-    private readonly BiQuadFilter[] _filters;
+    private readonly int _sampleRate;
+
+    // Filtr si pamatuje předchozí vzorky, proto má každý kanál vlastní sadu; se společnou sadou by se do jednoho
+    // kanálu promítal druhý.
+    private readonly BiQuadFilter[] _leftFilters;
+    private readonly BiQuadFilter[] _rightFilters;
 
     public bool IsActive { get; set; }
 
     public Equalizer(int sampleRate, int numberOfBands)
     {
         IsActive = true;
-        _filters = new BiQuadFilter[numberOfBands];
+        _sampleRate = sampleRate;
+        _leftFilters = new BiQuadFilter[numberOfBands];
+        _rightFilters = new BiQuadFilter[numberOfBands];
 
-        // Inicializace filtrů
+        // Inicializace filtrů s neutrálním ziskem (0 dB)
         for (int i = 0; i < numberOfBands; i++)
         {
-            float frequency = GetFrequencyForBand(i, numberOfBands);
-            _filters[i] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, 0f);  // Inicializujeme s neutrálním ziskem (0 dB)
+            SetBandFilters(i, 0f);
         }
     }
 
     // Nastavení zisku pro pásmo
     public void SetGain(int bandIndex, float gain)
     {
-        if (bandIndex < 0 || bandIndex >= _filters.Length)
+        if (bandIndex < 0 || bandIndex >= _leftFilters.Length)
         {
-            throw new ArgumentOutOfRangeException(nameof(bandIndex), "Neplatný index pásma");
+            throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
 
-        float frequency = GetFrequencyForBand(bandIndex, _filters.Length);
-        _filters[bandIndex] = BiQuadFilter.PeakingEQ(44100, frequency, 0.7f, gain);  // Změna zisku
+        SetBandFilters(bandIndex, gain);
+    }
+
+    // Filtry pásma se navrhují pro vzorkovací frekvenci přehrávače, jinak by pásmo leželo jinde, než má.
+    private void SetBandFilters(int bandIndex, float gain)
+    {
+        float frequency = GetFrequencyForBand(bandIndex, _leftFilters.Length);
+        _leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
+        _rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
     }
 
     // Aplikace ekvalizéru na buffer
@@ -72,10 +85,10 @@ public class Equalizer
             float rightSample = rightChannelBuffer[i];
 
             // Aplikace filtrů na vzorky
-            for (int j = 0; j < _filters.Length; j++)
+            for (int j = 0; j < _leftFilters.Length; j++)
             {
-                leftSample = _filters[j].Transform(leftSample);
-                rightSample = _filters[j].Transform(rightSample);
+                leftSample = _leftFilters[j].Transform(leftSample);
+                rightSample = _rightFilters[j].Transform(rightSample);
             }
 
             // Uložíme nový výsledek zpět do bufferu
