@@ -23,13 +23,16 @@ internal sealed class PlayerView : View
     private const string MeterBlocks = " ▏▎▍▌▋▊▉█";
 
     private const string HelpText =
-        " Space pause  ←→ order  ↑↓ volume  , . pan  1-9 channel  0 all  PgUp PgDn channels  R repeat  I resampling  E equalizer  N P song  Esc list  Ctrl+Q quit";
+        " Space pause  ←→ order  ↑↓ volume  ,. pan  1-9 0 channels  PgUp/Dn page  R repeat  I resampling  E EQ  S patterns  N P song  Esc list  Ctrl+Q quit";
 
     private const string EqualizerHelpText = " ↑↓ band  ←→ gain  0 reset  Enter on/off  E or Esc close";
 
     private readonly PlaybackSession _session;
     private readonly short[] _samples = new short[Math.Max(MeterSamples, ScopeSamples)];
     private int _firstChannel;
+
+    // Výchozí je plynulé navázání patternů (rozhodnutí R38), klávesa S přepíná na klasický styl a zpět.
+    private PatternViewMode _patternMode = PatternViewMode.Sticky;
 
     public PlayerView(PlaybackSession session)
     {
@@ -158,6 +161,9 @@ internal sealed class PlayerView : View
                 case 'e':
                     EqualizerOpen = true;
                     break;
+                case 's':
+                    _patternMode = _patternMode == PatternViewMode.Sticky ? PatternViewMode.Classic : PatternViewMode.Sticky;
+                    break;
                 case 'n':
                     _session.NextSong();
                     break;
@@ -249,7 +255,8 @@ internal sealed class PlayerView : View
         // Hlasitost a pan s rozsahem: dílek ukazatele je jeden krok klávesy (hlasitost 4, pan 10).
         var settings = $" Volume [{DisplayText.LevelBar(player.MasterVolume, SongConstants.VolumeMax, 16)}] {player.MasterVolume}/{SongConstants.VolumeMax}   " +
                        $"Pan [{DisplayText.LevelBar(player.StereoPan, 100, 10)}] {player.StereoPan}/100   " +
-                       $"Resampling {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}";
+                       $"Resampling {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}   " +
+                       $"Patterns {(_patternMode == PatternViewMode.Sticky ? "sticky" : "classic")}";
         Put(0, 3, settings, Palette.Label);
         var x = settings.Length + 3;
         if (player.IsPaused)
@@ -306,29 +313,30 @@ internal sealed class PlayerView : View
             return;
         }
 
-        var pattern = song.Patterns[snapshot?.Pattern ?? song.Orders[0]];
-        var currentRow = snapshot?.Row ?? 0;
         var middle = height / 2;
-        for (var line = 0; line < height; line++)
+        var lines = PatternLayout.Build(song, snapshot?.Order ?? 0, snapshot?.Row ?? 0, middle, height - middle - 1, _patternMode);
+        for (var line = 0; line < lines.Count; line++)
         {
-            var row = currentRow - middle + line;
-            if (row < 0 || row >= song.RowsPerPattern)
+            if (lines[line] is not { } patternLine)
             {
                 continue;
             }
 
             var y = top + line;
-            var isCurrent = row == currentRow;
-            if (isCurrent)
+            if (patternLine.IsCurrent)
             {
                 Put(0, y, new string(' ', RowNumberWidth + visibleChannels * ChannelWidth), Palette.CurrentRow);
             }
 
-            Put(0, y, $"{row:D2} │", isCurrent ? Palette.CurrentRow : Palette.Dim);
+            // Řádek 00 a cíl skoku v plynulém stylu mají červené číslo (značka napojení jako v Open Cubic Playeru).
+            var rowNumberColor = patternLine.IsJunction ? Palette.Junction : patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim;
+            Put(0, y, $"{patternLine.Row:D2}", rowNumberColor);
+            Put(2, y, " │", patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim);
+            var notes = song.Patterns[patternLine.Pattern].Row[patternLine.Row].Note;
             for (var i = 0; i < visibleChannels; i++)
             {
                 var track = _firstChannel + i;
-                DrawCell(pattern.Row[row].Note[track], RowNumberWidth + i * ChannelWidth, y, isCurrent, _session.Player.IsChannelOn(track));
+                DrawCell(notes[track], RowNumberWidth + i * ChannelWidth, y, patternLine.IsCurrent, _session.Player.IsChannelOn(track));
             }
         }
     }

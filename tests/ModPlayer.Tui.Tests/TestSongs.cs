@@ -31,4 +31,39 @@ internal static class TestSongs
             Patterns = new[] { new Pattern { Row = rows } }
         };
     }
+
+    /// <summary>
+    ///     Skladba s pořadím patternů podle <paramref name="orders" />; každý pattern je samostatný a prázdný.
+    /// </summary>
+    public static Song WithOrders(params int[] orders)
+    {
+        var song = Create(orders.Length);
+        song.Patterns = Enumerable.Range(0, orders.Max() + 1).Select(_ => EmptyPattern(song.NumberOfTracks)).ToArray();
+        song.PatternsCount = song.Patterns.Length;
+        orders.CopyTo(song.Orders, 0);
+        return song;
+    }
+
+    /// <summary>
+    ///     Zapíše efekt do buňky patternu (parametr jako v MOD souboru, X a Y se dopočítají).
+    /// </summary>
+    public static Song WithEffect(this Song song, int pattern, int row, int track, int effect, int parameter)
+    {
+        var note = song.Patterns[pattern].Row[row].Note[track];
+        note.Effect = effect;
+        note.EffectParameters = parameter;
+        note.EffectParameterX = parameter >> 4;
+        note.EffectParameterY = parameter & 0x0F;
+        return song;
+    }
+
+    private static Pattern EmptyPattern(int tracks)
+    {
+        return new Pattern
+        {
+            Row = Enumerable.Range(0, 64)
+                .Select(_ => new RowData { Note = Enumerable.Range(0, tracks).Select(_ => new NoteData { Period = -1, PeriodIndex = -1 }).ToArray() })
+                .ToArray()
+        };
+    }
 }

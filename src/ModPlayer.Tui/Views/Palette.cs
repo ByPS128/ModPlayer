@@ -26,6 +26,7 @@ internal static class Palette
     public static readonly Attribute MeterMid = Create(ColorName16.BrightYellow, Black);
     public static readonly Attribute MeterHigh = Create(ColorName16.BrightRed, Black);
     public static readonly Attribute Warning = Create(ColorName16.BrightRed, Black);
+    public static readonly Attribute Junction = Create(ColorName16.White, new Color(ColorName16.Red));
     public static readonly Attribute Help = Create(ColorName16.Black, new Color(ColorName16.Gray));
     public static readonly Attribute Selected = Create(ColorName16.Black, new Color(ColorName16.BrightCyan));
 
