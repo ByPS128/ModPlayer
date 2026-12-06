@@ -234,9 +234,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         if (_channelsKind == ChannelsVariation.StereoPan)
                         {
+                            // Oddělení kanálů 100 je plné stereo Amigy, 0 je mono (oba kanály dostanou průměr).
+                            // Podíl protějšího kanálu je (100 - oddělení) / 200, celková hlasitost se nemění.
+                            var crossMix = 100 - _stereoPanValue;
                             var tempSample = leftSample;
-                            leftSample = leftSample + rightSample / (_stereoPanValue / 100 + 1);
-                            rightSample = rightSample + tempSample / (_stereoPanValue / 100 + 1);
+                            leftSample = (leftSample * (200 - crossMix) + rightSample * crossMix) / 200;
+                            rightSample = (rightSample * (200 - crossMix) + tempSample * crossMix) / 200;
                         }
 
                         mixedOutputBuffer[j] = Clip(leftSample, lowClip, hiClip);

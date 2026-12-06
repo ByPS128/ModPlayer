@@ -25,7 +25,7 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void SetStereoPan(int newStereoPanValue)
     {
-        _stereoPanValue = newStereoPanValue;
+        _stereoPanValue = Math.Clamp(newStereoPanValue, 0, 100);
     }
 
     public void SetEqualizer(int numberOfBands)

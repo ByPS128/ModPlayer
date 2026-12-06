@@ -30,11 +30,11 @@ zelená celá sada, samostatný commit. Skladby pro testy skládá `tests/ModPla
 | 14 | Pattern loop přeskočí první smyčku na kanálu (`PatternLoopCount` začíná na 0) | `ModPlay.UpdateRow` case `0x0E/0x6`, `TrackData` | výchozí stav -1 |
 | 15 | `EC0` ani `ED0` se neprovede (tick 0 jde jen přes `UpdateRow`) | `ModPlay.UpdateRow/UpdateEffects` | `EC0` uřízne hned, `ED0` nezpozdí |
 | 16 | `UnicLoader.CanHandle` vrací vždy `true`, neznámý formát skončí šumem nebo pádem | `UnicLoader` | kontrola struktury souboru |
-| 17 | Stereo pan: `_stereoPanValue / 100` celočíselně, `SetStereoPan(50)` dává mono | `ModPlay.Read` | **čeká na Petrovo rozhodnutí o významu hodnoty 0 až 100** |
+| 17 | Stereo pan: `_stereoPanValue / 100` celočíselně, `SetStereoPan(50)` dává mono | `ModPlay.Read` | oddělení kanálů: 0 = mono, 100 = plné stereo Amigy, protějšího kanálu (100 - hodnota) / 200 (rozhodl Petr, R13, 6. 12. 2026) |
+| 18 | Panning efekty `8xx` a `E8x` v mixéru | `ModPlay.MixTickChunk` | **čeká na Petrovo rozhodnutí (R14)**: ProTracker na Amize je ignoruje, PC trackery je v MOD používají |
 
 ## Co se nedělá (vědomě)
 
-- Panning efekty `8xx` a `E8x`: ProTracker na Amize je také ignoruje, kanály jsou pevně L R R L.
 - Vedlejší nálezy mimo schválený rozsah se jen hlásí Petrovi (seznam v ADR).
 
 ## Ověření
