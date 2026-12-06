@@ -5,6 +5,9 @@ namespace ModPlayer;
 
 public sealed class Program
 {
+    // Složka pro export skladby do WAV a pro nástroje; když chybí, založí se.
+    private const string OutputDirectory = "C:\\temp\\";
+
     //private static string modFileNameToPlay = "Mods\\boesen.mod";
     //private static string modFileNameToPlay = "Mods\\big_time_sensuality.mod";
     //private static string modFileNameToPlay = "Mods\\chaos_engine_title.mod";
@@ -35,7 +38,8 @@ public sealed class Program
         {
             if (DetermineIfParameterPresent(args, "-writefile"))
             {
-                var wavModFileName = Path.Combine("C:\\temp\\", Path.GetFileName(modFileNameToPlay) + ".wav");
+                Directory.CreateDirectory(OutputDirectory);
+                var wavModFileName = Path.Combine(OutputDirectory, Path.GetFileName(modFileNameToPlay) + ".wav");
                 Console.WriteLine($"Temporary output audio file: {wavModFileName}");
 
                 // create a wave file with specified time length.
@@ -81,7 +85,7 @@ public sealed class Program
         modPlayer.SetEqualizerGain(3, 12.0f);
         modPlayer.SetEqualizerGain(4, 19.0f);
         modPlayer.Equalizer!.IsActive = false;
-        SongTools.WriteInstrumentsToFiles(song);
+        SongTools.WriteInstrumentsToFiles(song, OutputDirectory);
         //modPlayer.JumpToOrder(80);
         // modPlayer.TurnOnOffAllChannels(false);
         // modPlayer.TurnOnOffChannel(1, true);
