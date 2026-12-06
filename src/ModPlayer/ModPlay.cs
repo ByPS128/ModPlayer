@@ -38,15 +38,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private int _tickSamplesLeft; // Number of samples left to mix for the current tick
     private double _tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
     private TrackData[] _trackData = null!; // Stores info for each track being played
-    private WaveOutEvent? _waveEvent; // The WaveOutEvent object used to play the mod
+    private IWavePlayer? _wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
+    private readonly Func<IWavePlayer> _wavePlayerFactory;
 
     private int[][] _volumeTable = null!;
 
     internal int NumberOfBands = 0;
     internal Equalizer? Equalizer;
 
-    public ModPlay()
+    public ModPlay() : this(() => new WaveOutEvent())
     {
+    }
+
+    /// <summary>
+    ///     Přehrávač se zvukovým výstupem z továrny; testy tak ověří Play a Stop bez zvukové karty.
+    /// </summary>
+    internal ModPlay(Func<IWavePlayer> wavePlayerFactory)
+    {
+        _wavePlayerFactory = wavePlayerFactory;
     }
 
     public bool ResamplingEnabled { get; set; } = false;
@@ -79,18 +88,19 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // If our device is already open then close it
         Stop();
 
-        // Open the playback device and start playing
-        var waveOut = new WaveOutEvent();
-        waveOut.Init(this);
-        waveOut.Play();
+        // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
+        _wavePlayer = _wavePlayerFactory();
+        _wavePlayer.Init(this);
+        _wavePlayer.Play();
         _isCurrentlyPlaying = true;
     }
 
     public void Stop()
     {
-        _waveEvent?.Stop();
-        _waveEvent?.Dispose();
-        _waveEvent = null;
+        _wavePlayer?.Stop();
+        _wavePlayer?.Dispose();
+        _wavePlayer = null;
+        _isCurrentlyPlaying = false;
     }
 
     public WaveFormat WaveFormat { get; private set; }
