@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Numerics;
 using ModPlayer.Models;
 using NAudio.Wave;
 
@@ -10,7 +11,86 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void JumpToOrder(int newOrderNumber)
     {
-        _order = newOrderNumber;
+        if (newOrderNumber < 0 || newOrderNumber >= _song.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(newOrderNumber), newOrderNumber, $"The order has to be from 0 to {_song.Length - 1}.");
+        }
+
+        // Pozici čte a mění vlákno zvuku, skok proto provede ono samo na hranici ticku (ApplyPendingCommands).
+        _pendingCommands.Enqueue(() =>
+        {
+            _order = newOrderNumber;
+            _row = 0;
+            _tick = 0;
+            _patternDelay = 0;
+
+            // Skok rozjede i skladbu, která už skončila, a sám konec průchodu neznamená.
+            _hasEnded = false;
+            _positionJumped = false;
+
+            // Čas skladby je čas začátku cílového orderu, pokud ho průchod nanečisto zná.
+            var position = newOrderNumber * _song.RowsPerPattern;
+            if (_timeline is not null && double.IsNaN(_timeline[position]) is false)
+            {
+                _songTime = _timeline[position];
+            }
+        });
+    }
+
+    // Strop průchodu nanečisto. Skladba, která do té doby neskončí ani se nevrátí, nemá známou délku.
+    private const double MaxAnalyzedSeconds = 2 * 60 * 60;
+
+    /// <summary>
+    ///     Spočítá délku jednoho průchodu skladbou a čas začátku každé pozice: přehraje skladbu nanečisto (bez mixu)
+    ///     stejným kódem jako přehrávání, takže tempo, Fxx, smyčky E6x i skoky odpovídají skutečnosti.
+    /// </summary>
+    private void AnalyzeSong()
+    {
+        _timeline = null;
+        SongDuration = null;
+        try
+        {
+            var analyzer = new ModPlay(analysisOnly: true) { RepeatSong = false };
+            analyzer.PrepareToPlay(CopyForAnalysis(_song), WaveFormat.SampleRate, WaveFormat.BitsPerSample, _channelsKind, SongConstants.VolumeMax);
+            while (analyzer._hasEnded is false && analyzer._songTime < MaxAnalyzedSeconds)
+            {
+                analyzer.ProcessTick(0);
+            }
+
+            _timeline = analyzer._firstVisitTimes;
+            SongDuration = analyzer._hasEnded ? ToTimeSpan(analyzer._songTime) : null;
+        }
+        catch (Exception)
+        {
+            // Délka je jen informace pro UI. Chyba průchodu nanečisto nesmí znemožnit přehrávání; stejná chyba by se
+            // při přehrávání projevila až na svém místě ve skladbě.
+            _timeline = null;
+            SongDuration = null;
+        }
+    }
+
+    /// <summary>
+    ///     Kopie skladby pro průchod nanečisto. Efekt E5x mění finetune nástroje a PrepareToPlay zapíná všechny
+    ///     kanály, originál se proto měnit nesmí; patterny a data vzorků se jen čtou a sdílí se.
+    /// </summary>
+    private static Song CopyForAnalysis(Song song)
+    {
+        return song with
+        {
+            Instruments = song.Instruments.Select(instrument => instrument is null ? null! : instrument with { }).ToArray(),
+            Channels = song.Channels.Select(_ => new ChannelData()).ToArray()
+        };
+    }
+
+    /// <summary>
+    ///     Provede příkazy zadané z jiných vláken (skok na order). Volá se jen na hranici ticku z vlákna zvuku.
+    /// </summary>
+    private void ApplyPendingCommands()
+    {
+        while (_pendingCommands.TryDequeue(out var command))
+        {
+            command();
+        }
     }
 
     /// <inheritdoc />
@@ -81,6 +161,27 @@ public sealed partial class ModPlay
         _tick = 0;
         _patternDelay = 0; // Effect EEx
 
+        // Příkazy zadané pro předchozí skladbu už neplatí.
+        _pendingCommands.Clear();
+
+        // Snímky a pozice ve výstupu patří předchozí skladbě. Nejdřív nové pole, pak počet: UI, které čte souběžně,
+        // tak dostane buď prázdnou historii, nebo starou celou.
+        _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+        Volatile.Write(ref _snapshotsCount, 0);
+        Volatile.Write(ref _outputFrames, 0);
+        _framesAtPlayStart = 0;
+        _songTime = 0;
+        _hasEnded = false;
+        _positionJumped = false;
+        _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
+        Array.Fill(_firstVisitTimes, double.NaN);
+        _channelSamples = _channelSamplesEnabled ? CreateChannelSamples() : null;
+
+        if (_analysisOnly is false)
+        {
+            AnalyzeSong();
+        }
+
         // If we're playying in surround then clear the delay buffers
         if (_channelsKind == ChannelsVariation.Surround)
         {
@@ -122,6 +223,186 @@ public sealed partial class ModPlay
         {
             pool.Return(buffer);
         }
+    }
+
+    /// <inheritdoc />
+    public bool ChannelSamplesEnabled
+    {
+        get => _channelSamplesEnabled;
+        set
+        {
+            _channelSamplesEnabled = value;
+            if (value is false)
+            {
+                _channelSamples = null;
+            }
+            else if (_channelSamples is null && _song is not null)
+            {
+                _channelSamples = CreateChannelSamples();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public bool CopyChannelSamples(int trackNumber, Span<short> destination)
+    {
+        ValidTrack(trackNumber);
+        var channelSamples = _channelSamples;
+        if (channelSamples is null)
+        {
+            destination.Clear();
+            return false;
+        }
+
+        // Okno končí místem, které zvukovka právě přehrává. Buffer pokrývá aspoň 1 s, mixer je napřed o buffer
+        // výstupu (300 ms), okno do 0,5 s se tedy nepřekryje se vzorky, které mixer právě zapisuje.
+        var samples = channelSamples[trackNumber];
+        var mask = samples.Length - 1;
+        var endFrame = GetPlayedFrame();
+        var startFrame = endFrame - destination.Length;
+        for (var i = 0; i < destination.Length; i++)
+        {
+            var frame = startFrame + i;
+            destination[i] = frame < 0 ? (short) 0 : samples[frame & mask];
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Kruhové buffery vzorků kanálů pro aktuální skladbu. Délka je mocnina dvou, nejméně 1 s výstupu.
+    /// </summary>
+    private short[][] CreateChannelSamples()
+    {
+        var length = (int) BitOperations.RoundUpToPowerOf2((uint) WaveFormat.SampleRate);
+        var channelSamples = new short[_song.NumberOfTracks][];
+        for (var track = 0; track < channelSamples.Length; track++)
+        {
+            channelSamples[track] = new short[length];
+        }
+
+        return channelSamples;
+    }
+
+    /// <summary>
+    ///     Vynuluje vzorky kanálu v úseku výstupu (kanál v něm nehraje).
+    /// </summary>
+    private void ClearChannelSamples(int trackNumber, long startFrame, int count)
+    {
+        var channelSamples = _channelSamples;
+        if (channelSamples is not null)
+        {
+            ClearRing(channelSamples[trackNumber], startFrame, count);
+        }
+    }
+
+    /// <summary>
+    ///     Vynuluje úsek kruhového bufferu, i když přetéká přes jeho konec.
+    /// </summary>
+    private static void ClearRing(short[] ring, long startFrame, int count)
+    {
+        var start = (int) (startFrame & (ring.Length - 1));
+        var firstPart = Math.Min(count, ring.Length - start);
+        ring.AsSpan(start, firstPart).Clear();
+        ring.AsSpan(0, Math.Min(count - firstPart, ring.Length)).Clear();
+    }
+
+    /// <inheritdoc />
+    public PlaybackSnapshot? GetPlaybackSnapshot()
+    {
+        // Pole se lokálně zkopíruje: PrepareToPlay ho může vyměnit.
+        var snapshots = _snapshots;
+        var count = Volatile.Read(ref _snapshotsCount);
+        if (count == 0)
+        {
+            return null;
+        }
+
+        // Nejnovější snímek, který už zvukovka začala hrát. Kdyby hlásila místo starší než celá historie, vrátí se
+        // nejstarší uložený.
+        var playedFrame = GetPlayedFrame();
+        PlaybackSnapshot? oldest = null;
+        for (var index = count - 1; index >= Math.Max(0, count - SnapshotHistoryLength); index--)
+        {
+            var snapshot = Volatile.Read(ref snapshots[index & (SnapshotHistoryLength - 1)]);
+            if (snapshot is null)
+            {
+                continue;
+            }
+
+            if (snapshot.OutputFrame <= playedFrame)
+            {
+                return snapshot;
+            }
+
+            oldest = snapshot;
+        }
+
+        return oldest;
+    }
+
+    /// <summary>
+    ///     Pozice ve výstupu (snímky od PrepareToPlay), kterou zvukovka právě přehrává. Bez zvukového výstupu, který
+    ///     pozici hlásí, je to místo, kam došel mixer.
+    /// </summary>
+    private long GetPlayedFrame()
+    {
+        var renderedFrames = Volatile.Read(ref _outputFrames);
+        if (_wavePlayer is not IWavePosition position)
+        {
+            return renderedFrames;
+        }
+
+        var blockAlign = position.OutputWaveFormat?.BlockAlign ?? WaveFormat.BlockAlign;
+        var playedFrames = _framesAtPlayStart + position.GetPosition() / blockAlign;
+        return Math.Min(playedFrames, renderedFrames);
+    }
+
+    /// <summary>
+    ///     Uloží stav právě zpracovaného ticku do historie snímků. Volá se z vlákna zvuku.
+    /// </summary>
+    private void PublishSnapshot(long outputFrame)
+    {
+        var channels = new ChannelSnapshot[_song.NumberOfTracks];
+        for (var track = 0; track < channels.Length; track++)
+        {
+            var trackData = _trackData[track];
+            channels[track] = new ChannelSnapshot(trackData.InstrumentNumber, trackData.Period_tuned, trackData.MixVolume, _song.Channels[track].IsOn);
+        }
+
+        var snapshot = new PlaybackSnapshot(
+            outputFrame,
+            LastPlayedOrder,
+            _song.Orders[LastPlayedOrder],
+            LastPlayedRow,
+            _tick,
+            _speed,
+            _beatsPerMinute,
+            ToTimeSpan(_songTime),
+            _hasEnded,
+            channels);
+
+        // Nejdřív snímek, pak počet: UI, které čte souběžně, nikdy nedostane počet bez snímku.
+        var index = _snapshotsCount;
+        Volatile.Write(ref _snapshots[index & (SnapshotHistoryLength - 1)], snapshot);
+        Volatile.Write(ref _snapshotsCount, index + 1);
+    }
+
+    /// <summary>
+    ///     Sekundy na TimeSpan zaokrouhlené na celých 100 ns. TimeSpan.FromSeconds zlomek ořezává, takže součet ticků
+    ///     15,359 999 999 s by ukázal o 100 ns méně.
+    /// </summary>
+    private static TimeSpan ToTimeSpan(double seconds)
+    {
+        return TimeSpan.FromTicks((long) Math.Round(seconds * TimeSpan.TicksPerSecond));
+    }
+
+    /// <summary>
+    ///     Délka dalšího ticku v sekundách: 2,5 / BPM (časování ProTrackeru přes časovač CIA).
+    /// </summary>
+    private double TickSeconds()
+    {
+        return 2.5 / _beatsPerMinute;
     }
 
     /// <summary>

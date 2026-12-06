@@ -18,6 +18,42 @@ Supported format is MOD organized sound module files using various channel count
 * Player can be run as `IHostedService` - background service in .net core
 * The `IModPlayer` interface defines the methods that can be used.
 
+# Console UI
+`ModPlayer.Tui` is a full screen console player built with [Terminal.Gui v2](https://github.com/gui-cs/Terminal.Gui).
+Pick a song in the browser, then watch it play: position, time, VU meters and scopes of the channels, the pattern
+and the instruments. The view follows what the sound card is playing, not what the mixer has already rendered ahead.
+
+![Song browser](docs/images/tui-browser.png)
+
+![Now playing](docs/images/tui-player.png)
+
+Run it from Windows Terminal (it needs the .NET 10 SDK; the player library itself targets .NET 8). Without an
+argument it opens the `Mods` folder; a song or a folder can be passed as the argument:
+
+```
+dotnet run --project src/ModPlayer.Tui -- path\to\song.mod
+```
+
+| Key | Action |
+|---|---|
+| Enter, Backspace | play the song or open the folder, parent folder |
+| Space | pause and resume |
+| ← → | previous and next order |
+| ↑ ↓ | volume (0 to 64) |
+| , . | stereo separation (0 mono, 100 full Amiga stereo) |
+| 1 to 9, 0 | turn a channel off and on, all channels on (Czech keyboard: + ě š č ř ž ý á í, é) |
+| PgUp PgDn | scroll the channels when they do not fit |
+| R, I, E | repeat the song, resampling, equalizer |
+| N, P | next and previous song in the folder |
+| Esc or Tab, Ctrl+Q | back to the browser, quit |
+
+Without repeat the player moves on to the next song when the song ends. The song duration is one pass through the
+song: songs that loop end where they jump back to a position they have already played.
+
+Formats the player can read (recognized by content, not by extension): ProTracker MOD, FastTracker 6CHN and 8CHN
+(`.mod`, `.ft`, `.md8`, `.bud`, `.4c2`, `.flx`), Laxity Tracker / UNIC Tracker 2 (`.unic`, `.lax`), and there are
+loaders for StarTracker and Octalyzer. Other files are shown greyed out as not supported (for example S3M and XM).
+
 # Inspiration
 I wanted to be able to use the mod player for my own projects. Either for demo projects or intended games.
 I have always been attracted to understanding how things work, and having my own implementation seems to me to be a great opportunity to learn new things, to push my own boundaries and to be able to overcome obstacles of complexity or ignorance.

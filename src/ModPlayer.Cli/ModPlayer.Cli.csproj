@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Konzolová ukázka přehrávače: přehraje skladbu, ekvalizér z klávesnice, export do WAV (-writefile). -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Skladby ze složky Mods přehrávače se do výstupu zkopírují přes referenci. -->
+        <ProjectReference Include="..\ModPlayer\ModPlayer.csproj" />
+    </ItemGroup>
+
+</Project>

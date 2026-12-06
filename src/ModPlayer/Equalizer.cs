@@ -9,7 +9,15 @@ public class Equalizer
     private readonly BiQuadFilter[] _leftFilters;
     private readonly BiQuadFilter[] _rightFilters;
 
+    // Zisky pásem v dB; filtr samotný je zpátky nevydá a UI je potřebuje pro posuvníky.
+    private readonly float[] _gains;
+
     public bool IsActive { get; set; }
+
+    /// <summary>
+    ///     Počet pásem ekvalizéru.
+    /// </summary>
+    public int BandsCount => _gains.Length;
 
     public Equalizer(int sampleRate, int numberOfBands)
     {
@@ -17,6 +25,7 @@ public class Equalizer
         _sampleRate = sampleRate;
         _leftFilters = new BiQuadFilter[numberOfBands];
         _rightFilters = new BiQuadFilter[numberOfBands];
+        _gains = new float[numberOfBands];
 
         // Inicializace filtrů s neutrálním ziskem (0 dB)
         for (int i = 0; i < numberOfBands; i++)
@@ -36,12 +45,40 @@ public class Equalizer
         SetBandFilters(bandIndex, gain);
     }
 
+    /// <summary>
+    ///     Zisk pásma v dB, jak byl naposledy nastaven.
+    /// </summary>
+    public float GetGain(int bandIndex)
+    {
+        if (bandIndex < 0 || bandIndex >= _gains.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
+        }
+
+        return _gains[bandIndex];
+    }
+
+    /// <summary>
+    ///     Střední frekvence pásma v Hz; pásma jsou rozložená logaritmicky od 20 Hz do 20 kHz.
+    /// </summary>
+    public float GetBandFrequency(int bandIndex)
+    {
+        if (bandIndex < 0 || bandIndex >= _gains.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
+        }
+
+        return GetFrequencyForBand(bandIndex, _gains.Length);
+    }
+
     // Filtry pásma se navrhují pro vzorkovací frekvenci přehrávače, jinak by pásmo leželo jinde, než má.
+    // Vlákno zvuku čte filtry souběžně: nový filtr se proto celý sestaví a teprve pak se vymění reference.
     private void SetBandFilters(int bandIndex, float gain)
     {
         float frequency = GetFrequencyForBand(bandIndex, _leftFilters.Length);
         _leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
         _rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
+        _gains[bandIndex] = gain;
     }
 
     // Aplikace ekvalizéru na buffer

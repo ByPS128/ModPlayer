@@ -19,11 +19,15 @@ public class MixerBenchmarks
     [Params(false, true)]
     public bool ResamplingEnabled { get; set; }
 
+    // Vzorky jednotlivých kanálů pro osciloskop a VU v UI; vypnuté mají stát nic.
+    [Params(false, true)]
+    public bool ChannelSamplesEnabled { get; set; }
+
     [GlobalSetup]
     public void Setup()
     {
         var song = SongLoader.LoadFromFile(ResolveSongPath(SongFile));
-        _player = new ModPlay { ResamplingEnabled = ResamplingEnabled };
+        _player = new ModPlay { ResamplingEnabled = ResamplingEnabled, ChannelSamplesEnabled = ChannelSamplesEnabled };
         _player.PrepareToPlay(song, 44100, 16, ChannelsVariation.Stereo, 64);
         _buffer = new byte[_player.WaveFormat.AverageBytesPerSecond];
     }

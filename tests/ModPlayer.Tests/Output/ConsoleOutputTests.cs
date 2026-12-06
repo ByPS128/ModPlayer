@@ -36,4 +36,45 @@ public sealed class ConsoleOutputTests
 
         console.ToString().Should().BeEmpty();
     }
+
+    // Loader nesmí psát do konzole ani u periody, která není v tabulce. Chrání konzolové UI na celou obrazovku,
+    // kterému by výpis rozbil obrazovku.
+    [Fact]
+    public void LoadSongWithUnknownPeriod_WritesNothingToConsole()
+    {
+        var file = ModFileBuilder.Create(period: 427);
+
+        var output = CaptureConsole(() => ModPlayer.SongLoaders.SongLoader.LoadFromSpan(file));
+
+        output.Should().BeEmpty();
+    }
+
+    // Neznámý efekt v patternu (jiné formáty než MOD mají efekty nad F) přehrávač přeskočí bez výpisu do konzole.
+    // Chrání konzolové UI stejně jako předchozí test.
+    [Fact]
+    public void RenderUnknownEffect_WritesNothingToConsole()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithNote(row: 0, track: 0, effect: 0x10, parameter: 1).Build());
+
+        var output = CaptureConsole(() => PlayerHarness.RenderTicks(player, 2));
+
+        output.Should().BeEmpty();
+    }
+
+    private static string CaptureConsole(Action action)
+    {
+        var console = new StringWriter();
+        var originalConsole = Console.Out;
+        Console.SetOut(console);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Console.SetOut(originalConsole);
+        }
+
+        return console.ToString();
+    }
 }

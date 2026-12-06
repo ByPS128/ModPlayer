@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Collections.Concurrent;
 using ModPlayer.Models;
 using NAudio.Wave;
 
@@ -14,7 +15,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     private const int FractionalBits = 10;
 
-    private Song _song;
+    private Song _song = null!; // Do PrepareToPlay null
+    private int _masterVolume;
     private int _beatsPerMinute; // Beats-per-minute...controls length of each tick
     private int[] _bufferOfLeftChannel; // Used to delay the left tracks when they're played to the right channel
     private int[] _bufferOfRightChannel; // Used to delay the right tracks when they're played to the left channel
@@ -26,6 +28,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private int _speed; // Speed of mod being played
     private int _stereoPanValue;
     private bool _isCurrentlyPlaying;
+    private bool _isPaused;
 
     /// <summary>
     ///     Surround sound is accomplished in part by mixing each channel into the other channel with a small
@@ -40,6 +43,30 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private TrackData[] _trackData = null!; // Stores info for each track being played
     private IWavePlayer? _wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
     private readonly Func<IWavePlayer> _wavePlayerFactory;
+
+    // Příkazy z jiných vláken, které mění pozici přehrávání; provede je vlákno zvuku na hranici ticku.
+    private readonly ConcurrentQueue<Action> _pendingCommands = new();
+
+    // Historie snímků přehrávání jako kruhový buffer (délka je mocnina dvou). Musí pokrýt buffer zvukového výstupu:
+    // 300 ms výchozí latence NAudio je při nejrychlejším tempu (BPM 255, tick 9,8 ms) 31 ticků.
+    private const int SnapshotHistoryLength = 256;
+    private PlaybackSnapshot?[] _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+    private long _snapshotsCount; // Počet snímků vydaných od PrepareToPlay
+    private long _outputFrames; // Počet snímků výstupu vydaných z Read od PrepareToPlay
+    private long _framesAtPlayStart; // _outputFrames ve chvíli, kdy začal hrát současný zvukový výstup
+    private double _songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
+    private bool _hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
+    private bool _positionJumped; // Na příští pozici se jde skokem (Bxx, Dxx, konec seznamu orderů), ne dalším řádkem
+    private double[] _firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
+    private double[]? _timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
+
+    // Průchod nanečisto, který počítá délku skladby: nevydává snímky a nemá zvukový výstup.
+    private readonly bool _analysisOnly;
+
+    // Vzorky jednotlivých kanálů pro UI (osciloskop, VU): kruhový buffer na kanál, index = pozice ve výstupu & maska.
+    // Null, dokud nejsou zapnuté, aby mixer bez UI nic nestál.
+    private bool _channelSamplesEnabled;
+    private short[][]? _channelSamples;
 
     private int[][] _volumeTable = null!;
 
@@ -58,7 +85,21 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         _wavePlayerFactory = wavePlayerFactory;
     }
 
+    /// <summary>
+    ///     Přehrávač pro průchod skladbou nanečisto (výpočet délky).
+    /// </summary>
+    private ModPlay(bool analysisOnly) : this(() => throw new InvalidOperationException("The song analysis has no sound output."))
+    {
+        _analysisOnly = analysisOnly;
+    }
+
     public bool ResamplingEnabled { get; set; } = false;
+
+    /// <inheritdoc />
+    public bool RepeatSong { get; set; } = true;
+
+    /// <inheritdoc />
+    public TimeSpan? SongDuration { get; private set; }
 
     /// <summary>
     ///     Pozice v pořadí patternů a řádek, které přehrávač naposledy načetl ke hraní (pro testy a diagnostiku).
@@ -82,11 +123,16 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // See if I'm already playing
         if (_isCurrentlyPlaying)
         {
+            // Z pauzy se pokračuje stejným výstupem, nový by zahodil buffer, který už mixer napočítal.
+            Resume();
             return;
         }
 
         // If our device is already open then close it
         Stop();
+
+        // Nový výstup hlásí přehranou pozici od nuly; odpovídá místu, kam mixer došel teď.
+        _framesAtPlayStart = Volatile.Read(ref _outputFrames);
 
         // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
         _wavePlayer = _wavePlayerFactory();
@@ -101,6 +147,39 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         _wavePlayer?.Dispose();
         _wavePlayer = null;
         _isCurrentlyPlaying = false;
+        _isPaused = false;
+    }
+
+    /// <inheritdoc />
+    public bool IsPlaying => _isCurrentlyPlaying;
+
+    /// <inheritdoc />
+    public bool IsPaused => _isPaused;
+
+    /// <inheritdoc />
+    public void Pause()
+    {
+        if (_isCurrentlyPlaying is false || _isPaused || _wavePlayer is null)
+        {
+            return;
+        }
+
+        // Výstup se jen pozastaví: zvukovka přestane hrát hned, ne až dohraje buffer, a pozice přehrávání zůstane.
+        _wavePlayer.Pause();
+        _isPaused = true;
+    }
+
+    /// <inheritdoc />
+    public void Resume()
+    {
+        if (_isPaused is false || _wavePlayer is null)
+        {
+            return;
+        }
+
+        // NAudio obnoví pozastavený výstup voláním Play.
+        _wavePlayer.Play();
+        _isPaused = false;
     }
 
     public WaveFormat WaveFormat { get; private set; }
@@ -113,6 +192,47 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         Equalizer.SetGain(bandIndex, gain);
+    }
+
+    /// <summary>
+    ///     Počet pásem ekvalizéru; 0, dokud ho <see cref="SetEqualizer" /> nezaloží.
+    /// </summary>
+    public int EqualizerBandsCount => Equalizer?.BandsCount ?? 0;
+
+    /// <summary>
+    ///     Zapnutí ekvalizéru. Bez založeného ekvalizéru je vždy vypnutý a zápis se ignoruje.
+    /// </summary>
+    public bool EqualizerEnabled
+    {
+        get => Equalizer?.IsActive ?? false;
+        set
+        {
+            if (Equalizer is not null)
+            {
+                Equalizer.IsActive = value;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Zisk pásma ekvalizéru v dB.
+    /// </summary>
+    public float GetEqualizerGain(int bandIndex)
+    {
+        return GetEqualizer().GetGain(bandIndex);
+    }
+
+    /// <summary>
+    ///     Střední frekvence pásma ekvalizéru v Hz.
+    /// </summary>
+    public float GetEqualizerBandFrequency(int bandIndex)
+    {
+        return GetEqualizer().GetBandFrequency(bandIndex);
+    }
+
+    private Equalizer GetEqualizer()
+    {
+        return Equalizer ?? throw new InvalidOperationException("The equalizer has not been set up, call SetEqualizer first.");
     }
 
     /// <summary>
@@ -150,52 +270,31 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Only move on to the next tick if we finished mixing the last
             if (_tickSamplesLeft == 0)
             {
-                // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
-                _tickSamplesLeft = NextTickSamples();
+                ApplyPendingCommands();
 
-                // If we're on tick 0 then update the row
-                if (_tick == 0)
+                if (_hasEnded is false)
                 {
-                    if (_patternDelay > 0)
-                    {
-                        _patternDelay--;
-                    }
-                    else
-                    {
-                        // Get this row
-                        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
-                        LastPlayedOrder = _order;
-                        LastPlayedRow = _row;
+                    // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
+                    _tickSamplesLeft = NextTickSamples();
+                    ProcessTick(_outputFrames + currentPositionInOutputBuffer);
+                }
+            }
 
-                        // Set up for next row (effect might change these values later)
-                        _row++;
-                        if (_row >= _song.RowsPerPattern)
-                        {
-                            _row = 0;
-                            _order++;
-                            if (_order >= _song.Length)
-                            {
-                                _order = 0;
-                            }
-                        }
-
-                        // Now update this row and set up effects
-                        UpdateRow();
-                    }
+            // Po konci skladby (jen bez opakování) se vydává ticho. Tick se dál nepočítá a každé volání začíná na
+            // hranici ticku, aby se prováděly příkazy: skok na order přehrávání znovu rozjede.
+            if (_hasEnded)
+            {
+                left.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
+                right.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
+                for (var track = 0; track < _song.NumberOfTracks; track++)
+                {
+                    ClearChannelSamples(track, _outputFrames + currentPositionInOutputBuffer, samplesToMix);
                 }
 
-                // Otherwise, all we gotta do is update the effects
-                else
-                {
-                    UpdateEffects();
-                }
-
-                // Move on to next tick
-                _tick++;
-                if (_tick >= _speed)
-                {
-                    _tick = 0;
-                }
+                currentPositionInOutputBuffer += samplesToMix;
+                samplesToMix = 0;
+                _tickSamplesLeft = 0;
+                break;
             }
 
             // Ok, so we know that we gotta mix '_tickSamplesLeft' samples into this buffer, see how much room we actually got
@@ -207,7 +306,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             samplesToMix -= currentTickSamplesToMixCount;
 
             // Now mix instruments samples into the right places in the buffers!
-            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount);
+            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount, _outputFrames + currentPositionInOutputBuffer);
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
@@ -310,19 +409,23 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             pool.Return(rentedMixedOutputArray);
         }
 
-        //return currentPositionInOutputBuffer;
-        var a = currentPositionInOutputBuffer;
+        // Pozici výstupu čte UI z jiného vlákna (GetPlaybackSnapshot).
+        Volatile.Write(ref _outputFrames, _outputFrames + currentPositionInOutputBuffer);
+
         return (samplesCount - samplesToMix) * bufferBytesPerPosition;
     }
 
     /// <inheritdoc />
     public void SetMasterVolume(int volume)
     {
-        // Initialize my volume table
-        _volumeTable = new int[SongConstants.VolumeMax + 1][];
+        volume = Math.Clamp(volume, SongConstants.VolumeMin, SongConstants.VolumeMax);
+
+        // Tabulku čte vlákno zvuku i během přehrávání: staví se stranou a vymění se celá, jinak by mixer mohl sáhnout
+        // na řádek, který ještě neexistuje.
+        var volumeTable = new int[SongConstants.VolumeMax + 1][];
         for (var i = 0; i < SongConstants.VolumeMax + 1; i++)
         {
-            _volumeTable[i] = new int[256];
+            volumeTable[i] = new int[256];
             for (var j = 0; j < 256; j++)
             {
                 // Bajt vzorku je 8bitový se znaménkem (dvojkový doplněk): 128 až 255 znamená -128 až -1.
@@ -332,9 +435,150 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     vol -= 256;
                 }
 
-                _volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
+                volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
             }
         }
+
+        _volumeTable = volumeTable;
+        _masterVolume = volume;
+    }
+
+    /// <inheritdoc />
+    public int MasterVolume => _masterVolume;
+
+    /// <inheritdoc />
+    public int StereoPan => _stereoPanValue;
+
+    /// <inheritdoc />
+    public ChannelsVariation ChannelsKind => _channelsKind;
+
+    /// <inheritdoc />
+    public Song? CurrentSong => _song;
+
+    /// <inheritdoc />
+    public bool IsChannelOn(int trackNumber)
+    {
+        return GetPreparedSong().Channels[ValidTrack(trackNumber)].IsOn;
+    }
+
+    /// <inheritdoc />
+    public void TurnOnOffChannel(int trackNumber, bool setOn)
+    {
+        GetPreparedSong().TurnOnOffChannel(trackNumber, setOn);
+    }
+
+    private Song GetPreparedSong()
+    {
+        return _song ?? throw new InvalidOperationException("No song has been prepared, call PrepareToPlay first.");
+    }
+
+    private int ValidTrack(int trackNumber)
+    {
+        if (trackNumber < 0 || trackNumber >= GetPreparedSong().NumberOfTracks)
+        {
+            throw new ArgumentOutOfRangeException(nameof(trackNumber), trackNumber, "Invalid track number.");
+        }
+
+        return trackNumber;
+    }
+
+    /// <summary>
+    ///     Zpracuje jeden tick: na ticku 0 začne další řádek (nebo odpočítá pattern delay), na ostatních provádí efekty.
+    ///     Stejnou cestou jde přehrávání i průchod nanečisto, který počítá délku skladby.
+    /// </summary>
+    /// <param name="outputFrame">Pozice ve výstupu, kde tick začíná (do snímku přehrávání).</param>
+    private void ProcessTick(long outputFrame)
+    {
+        // Délka ticku podle tempa před zpracováním; Fxx v tomto ticku platí až od dalšího.
+        var tickSeconds = TickSeconds();
+
+        // If we're on tick 0 then update the row
+        if (_tick == 0)
+        {
+            if (_patternDelay > 0)
+            {
+                _patternDelay--;
+            }
+            else
+            {
+                StartNextRow();
+            }
+        }
+
+        // Otherwise, all we gotta do is update the effects
+        else
+        {
+            UpdateEffects();
+        }
+
+        if (_analysisOnly is false)
+        {
+            PublishSnapshot(outputFrame);
+        }
+
+        // Tick, ve kterém skladba skončila, už nehraje: čas skladby zůstane na její délce.
+        if (_hasEnded)
+        {
+            return;
+        }
+
+        _songTime += tickSeconds;
+
+        // Move on to next tick
+        _tick++;
+        if (_tick >= _speed)
+        {
+            _tick = 0;
+        }
+    }
+
+    /// <summary>
+    ///     Načte řádek na aktuální pozici a nastaví jeho efekty. Pozná přitom konec průchodu skladbou: skok (Bxx, Dxx,
+    ///     konec seznamu orderů) na pozici, která už hrála. Návraty smyčky E6x patří ke skladbě a nepočítají se.
+    /// </summary>
+    private void StartNextRow()
+    {
+        var position = _order * _song.RowsPerPattern + _row;
+        var isVisited = double.IsNaN(_firstVisitTimes[position]) is false;
+        if (_positionJumped && isVisited)
+        {
+            _positionJumped = false;
+            if (RepeatSong is false)
+            {
+                _hasEnded = true;
+                return;
+            }
+
+            // Skladba se cyklí: čas pokračuje od času místa, kam se skočilo, ne dál od konce průchodu.
+            _songTime = _firstVisitTimes[position];
+        }
+
+        _positionJumped = false;
+        if (isVisited is false)
+        {
+            _firstVisitTimes[position] = _songTime;
+        }
+
+        // Get this row
+        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
+        LastPlayedOrder = _order;
+        LastPlayedRow = _row;
+
+        // Set up for next row (effect might change these values later)
+        _row++;
+        if (_row >= _song.RowsPerPattern)
+        {
+            _row = 0;
+            _order++;
+            if (_order >= _song.Length)
+            {
+                _order = 0;
+                _positionJumped = true;
+            }
+        }
+
+        // Now update this row and set up effects
+        UpdateRow();
     }
 
     private void UpdateRow()
@@ -527,6 +771,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     }
 
                     newrow = 0;
+                    _positionJumped = true;
 
                     // // převzato z 0x0C efektu níže.
                     // _trackData[track].Volume = note.EffectParameters;
@@ -555,6 +800,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         neworder = 0;
                     }
 
+                    _positionJumped = true;
                     break;
 
                 // Extended effects
@@ -623,6 +869,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                                     {
                                         _trackData[track].PatternLoopCount = _trackData[track].PatternLoopCount - 1;
                                         newrow = _trackData[track].PatternLoopLabel;
+
+                                        // Návrat smyčky patří ke skladbě, konec průchodu to není.
+                                        _positionJumped = false;
                                         // Pokudj e efekt $E6x na poslení øádce, mechanizmus skákal ma øádku znaèky ale v novém paternu.
                                         // Takto se to ošetøí.
                                         if (_row == 0)
@@ -720,7 +969,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // If anything makes it this far then we have a problem
                 default:
-                    Console.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {_song.Orders[_order]} row {_row} track {track}");
+                    // Knihovna nepíše do konzole aplikace (konzolové UI by to rozbilo); hlášení vidí jen debugger.
+                    System.Diagnostics.Debug.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {_song.Orders[_order]} row {_row} track {track}");
                     break;
             }
 
@@ -1029,8 +1279,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         SlideVolume(track, slideAmount);
     }
 
-    private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount)
+    /// <param name="chunkStartFrame">Pozice úseku ve výstupu (snímky od PrepareToPlay), kam se ukládají vzorky kanálů.</param>
+    private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount, long chunkStartFrame)
     {
+        // Vzorky kanálů pro UI (osciloskop, VU); null, když nejsou zapnuté. Lokální kopie: UI je může vypnout.
+        var channelSamples = _channelSamples;
+        var channelSamplesMask = channelSamples is null ? 0 : channelSamples[0].Length - 1;
+        var channelSamplesStart = (int) (chunkStartFrame & channelSamplesMask);
+
         // Set up a mixing buffer and clear it,
         // Because the mixed part of non-repeating samples can be shorter than samplesCount
         // and in order to hear the silence, we have to write the silence into the buffers now.
@@ -1044,6 +1300,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // Loop through each channel and process note data
         for (var track = 0; track < _song.NumberOfTracks; track++)
         {
+            // Úsek se nejdřív vynuluje: kanál, který nehraje nebo je vypnutý, se dál přeskočí a ticho v něm musí být.
+            var trackSamples = channelSamples?[track];
+            if (trackSamples is not null)
+            {
+                ClearRing(trackSamples, chunkStartFrame, samplesCount);
+            }
+
             if (_song.Channels[track].IsOn is false)
             {
                 continue;
@@ -1163,6 +1426,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         var realSampleData = instrument.Data[realInstrumentPosition];
                         volumeAdjustedSampleValue = trackVolumeTable[realSampleData];
+                    }
+
+                    if (trackSamples is not null)
+                    {
+                        // Hodnota se vejde do short: nejvýš 64 × 64 × 128 / 64 = 8 192.
+                        trackSamples[(channelSamplesStart + mixPosition) & channelSamplesMask] = (short) volumeAdjustedSampleValue;
                     }
 
                     mixed[mixPosition++] += volumeAdjustedSampleValue;

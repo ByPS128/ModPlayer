@@ -1,4 +1,4 @@
-﻿namespace ModPlayer;
+﻿namespace ModPlayer.Cli;
 
 public struct BandControl
 {

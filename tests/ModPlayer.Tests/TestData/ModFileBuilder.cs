@@ -8,7 +8,7 @@ namespace ModPlayer.Tests.TestData;
 /// </summary>
 internal static class ModFileBuilder
 {
-    public static byte[] Create(string name = "test song", string mark = "M.K.", int numberOfTracks = 4, byte instrumentVolume = 64, int instrumentLength = 64)
+    public static byte[] Create(string name = "test song", string mark = "M.K.", int numberOfTracks = 4, byte instrumentVolume = 64, int instrumentLength = 64, int period = 428)
     {
         var file = new List<byte>();
         file.AddRange(FixedAscii(name, 20));
@@ -30,7 +30,7 @@ internal static class ModFileBuilder
         file.AddRange(Encoding.ASCII.GetBytes(mark));
 
         var pattern = new byte[64 * numberOfTracks * 4];
-        WriteNote(pattern, 0, period: 428, instrument: 1);
+        WriteNote(pattern, 0, period: period, instrument: 1);
         file.AddRange(pattern);
 
         file.AddRange(SongBuilder.SquareWave(instrumentLength));
