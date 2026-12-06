@@ -71,3 +71,21 @@ a UI jsou oddělené: přehrávač je knihovna, UI samostatný projekt, který h
 ## Stav
 
 - Větev a worktree založené z `origin/main` (`2f992d0`).
+- Hotovo (body 1 až 3 postupu): rozdělení projektů, API přehrávače (ekvalizér, skok na order, pauza, snímek,
+  konec skladby a délka, vzorky kanálů, nastavení), `NoteNames`, knihovna nepíše do konzole, `ModPlayer.Tui`
+  (výběr skladby, přehrávání, ekvalizér) a jeho testy.
+- Klávesy počítají s českou klávesnicí (Petr ji používá): kanály číslicemi i `+ěščřžýáí`, hlasitost šipkami,
+  pan čárkou a tečkou, jinak písmena mimo Y a Z.
+- Zbývá: ukázka Petrovi, výkon převzorkování (viz níže), dokumentace, PR a ADR.
+
+## Měření mixeru (`MixerBenchmarks`, μs na 1 s zvuku)
+
+| Skladba, převzorkování | `main` 2f992d0 | větev, vzorky kanálů vypnuté | větev, zapnuté |
+|---|---|---|---|
+| space_debris, ne | 372,5 | 364,9 | 449,8 |
+| space_debris, ano | 714,0 | 750,3 | 823,3 |
+| 8_belle-helene-8ch, ne | 473,8 | 416,4 | 574,7 |
+| 8_belle-helene-8ch, ano | 923,1 | 1 017,7 | 1 105,5 |
+
+Snímky přehrávání alokují 7,8 až 10,9 KB za sekundu (jeden snímek na tick). S převzorkováním je větev pomalejší
+o 5 až 10 % i bez vzorků kanálů; příčina zatím neověřená (podezření: rozložení registrů ve vnitřní smyčce mixu).
