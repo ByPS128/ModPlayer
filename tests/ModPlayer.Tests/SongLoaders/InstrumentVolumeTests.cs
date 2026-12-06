@@ -15,14 +15,4 @@ public sealed class InstrumentVolumeTests
         song.Instruments[1].Volume.Should().Be(SongConstants.VolumeMax);
         PlayerHarness.RenderTicks(PlayerHarness.Prepare(song), 6);
     }
-
-    // Totéž pro UNIC: hlasitost nástroje nad 64 se omezí na 64 a nota se přehraje bez pádu.
-    [Fact]
-    public void LoadUnic_InstrumentVolumeAboveMaximum_IsLimitedToMaximum()
-    {
-        var song = SongLoader.LoadFromSpan(UnicFileBuilder.Create(instrumentVolume: 100));
-
-        song.Instruments[1].Volume.Should().Be(SongConstants.VolumeMax);
-        PlayerHarness.RenderTicks(PlayerHarness.Prepare(song), 6);
-    }
 }

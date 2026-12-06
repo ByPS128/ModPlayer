@@ -1,0 +1,93 @@
+using ModPlayer.SongLoaders;
+using ModPlayer.Tests.TestData;
+
+namespace ModPlayer.Tests.SongLoaders;
+
+public sealed class UnicDetectionTests
+{
+    private const string UnicFormat = "Laxity Tracker (Kefrens)";
+
+    // Skutečné soubory UNIC Tracker 2 z repa (i ty s příponou .lax) se rozpoznají a načtou jako UNIC. Chrání proti
+    // tomu, aby kontrola struktury odmítla platné skladby.
+    [Theory]
+    [InlineData("TestFiles/LaxityTracker2/HiddenPart.unic")]
+    [InlineData("TestFiles/LaxityTracker2/checknobankh.unic")]
+    [InlineData("TestFiles/LaxityTracker1/Kefrens - Desert Dream/Kefrens - Desert Dream - Intro.lax")]
+    public void LoadFromFile_UnicTracker2File_IsLoadedAsUnic(string relativePath)
+    {
+        var song = SongLoader.LoadFromFile(SongFiles.PathOf(relativePath));
+
+        song.SourceFormat.Should().Be(UnicFormat);
+    }
+
+    // Formáty, které přehrávač neumí, skončí NotSupportedException. Chrání proti UnicLoaderu, který dřív přijal
+    // jakýkoli soubor a z cizích dat skládal šum nebo padal na indexech mimo soubor.
+    [Theory]
+    [InlineData("TestFiles/FastTracker2/petit_chose.xm")]
+    [InlineData("TestFiles/ScreamTracker3/2nd_pm.s3m")]
+    [InlineData("TestFiles/heaven_v4.00.ptm")]
+    [InlineData("TestFiles/neverendingstory.sng")]
+    public void LoadFromFile_UnsupportedFormat_ThrowsNotSupported(string relativePath)
+    {
+        var load = () => SongLoader.LoadFromFile(SongFiles.PathOf(relativePath));
+
+        load.Should().Throw<NotSupportedException>();
+    }
+
+    // Syntetický soubor UNIC projde; jednotlivé porušené části ho vyřadí. Chrání každou z kontrol struktury zvlášť.
+    [Fact]
+    public void CanHandle_ValidUnicFile_ReturnsTrue()
+    {
+        new UnicLoader().CanHandle(UnicFileBuilder.Create()).Should().BeTrue();
+    }
+
+    [Fact]
+    public void CanHandle_TooShortForHeader_ReturnsFalse()
+    {
+        new UnicLoader().CanHandle(new byte[UnicFileBuilder.HeaderSize - 1]).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanHandle_ZeroSongLength_ReturnsFalse()
+    {
+        var file = UnicFileBuilder.Create();
+        file[930] = 0;
+
+        new UnicLoader().CanHandle(file).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanHandle_InstrumentVolumeAboveMaximum_ReturnsFalse()
+    {
+        new UnicLoader().CanHandle(UnicFileBuilder.Create(instrumentVolume: 65)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanHandle_LoopBeyondInstrument_ReturnsFalse()
+    {
+        var file = UnicFileBuilder.Create(instrumentLength: 64);
+        file[28] = 0;
+        file[29] = 40; // délka smyčky 80 bajtů u nástroje dlouhého 64 bajtů
+
+        new UnicLoader().CanHandle(file).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CanHandle_TruncatedInstrumentData_ReturnsFalse()
+    {
+        var file = UnicFileBuilder.Create(instrumentLength: 64);
+
+        new UnicLoader().CanHandle(file.AsSpan(0, file.Length - 1)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(61)]
+    [InlineData(0x80 | 13)]
+    public void CanHandle_InvalidNoteByte_ReturnsFalse(int noteByte)
+    {
+        var file = UnicFileBuilder.Create();
+        file[UnicFileBuilder.HeaderSize] = (byte) noteByte;
+
+        new UnicLoader().CanHandle(file).Should().BeFalse();
+    }
+}

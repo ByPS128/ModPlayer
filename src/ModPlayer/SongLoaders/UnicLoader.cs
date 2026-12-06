@@ -24,8 +24,72 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
         53, 50, 47, 45, 42, 40, 37, 35, 33, 31, 30, 28 // C-5 až B-5
     };
 
+    private const int InstrumentsInFile = 31;
+    private const int InstrumentHeaderSize = 30;
+    private const int OrdersInFile = 128;
+    private const int SongLengthOffset = InstrumentsInFile * InstrumentHeaderSize;
+    private const int OrdersOffset = SongLengthOffset + 2;
+    private const int PatternsOffset = OrdersOffset + OrdersInFile;
+    private const int PatternSize = 64 * 4 * 3;
+
+    /// <summary>
+    ///     UNIC Tracker 2 nemá v souboru značku formátu, pozná se podle struktury: délka skladby 1 až 128, hlasitosti
+    ///     nástrojů nejvýš 64, smyčky uvnitř nástrojů, čísla not v rozsahu tabulky period a velikost souboru pokryje
+    ///     hlavičku, všechny patterny i data nástrojů. Skutečné soubory UNIC to splní přesně, cizí formáty (XM, S3M,
+    ///     PTM) to poruší, takže je SongLoader odmítne místo skládání šumu z cizích dat.
+    /// </summary>
     public override bool CanHandle(Span<byte> songData)
     {
+        if (songData.Length < PatternsOffset)
+        {
+            return false;
+        }
+
+        var songLength = songData[SongLengthOffset];
+        if (songLength == 0 || songLength > OrdersInFile)
+        {
+            return false;
+        }
+
+        long instrumentsDataLength = 0;
+        for (var instrument = 0; instrument < InstrumentsInFile; instrument++)
+        {
+            var index = instrument * InstrumentHeaderSize + 22;
+            var length = ReadAmigaWord(songData, ref index);
+            index++; // nepoužitý bajt
+            var volume = songData[index++];
+            var loopStart = ReadAmigaWord(songData, ref index);
+            var loopLength = ReadAmigaWord(songData, ref index);
+
+            // Nástroj bez smyčky má délku smyčky 2 bajty, proto rezerva 2.
+            if (volume > SongConstants.VolumeMax || (length > 0 && loopStart + loopLength > length + 2))
+            {
+                return false;
+            }
+
+            instrumentsDataLength += length;
+        }
+
+        var patternsCount = 0;
+        for (var order = 0; order < OrdersInFile; order++)
+        {
+            patternsCount = Math.Max(patternsCount, songData[OrdersOffset + order] + 1);
+        }
+
+        if (PatternsOffset + (long) patternsCount * PatternSize + instrumentsDataLength > songData.Length)
+        {
+            return false;
+        }
+
+        // První bajt každé noty: horní bit je nepoužitý, dolních 6 bitů je číslo noty do tabulky UnicPeriods.
+        for (var note = PatternsOffset; note < PatternsOffset + patternsCount * PatternSize; note += 3)
+        {
+            if ((songData[note] & 0x80) != 0 || (songData[note] & 0x3F) >= UnicPeriods.Length)
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -87,8 +151,8 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
             _song.Instruments[i].FineTune = -((short) ReadAmigaWord(songData, ref index) / 2);
             _song.Instruments[i].Length = ReadAmigaWord(songData, ref index);
             index++; // Skip one useless byte
-            // Hlasitost nad 64 by při přehrání indexovala mimo tabulku hlasitostí, omezí se na 64 jako u MOD.
-            _song.Instruments[i].Volume = Math.Min((int) songData[index++], SongConstants.VolumeMax);
+            // Hlasitost nad 64 sem neprojde, takový soubor CanHandle odmítne.
+            _song.Instruments[i].Volume = songData[index++];
             _song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
             _song.Instruments[i].LoopEnd = _song.Instruments[i].LoopStart + _song.Instruments[i].LoopLength;
