@@ -13,6 +13,9 @@ namespace ModPlayer;
 /// <param name="SongTime">Čas od začátku skladby; po návratu smyčkou skladby je to čas místa, kam se skočilo.</param>
 /// <param name="HasEnded">Skladba skončila a přehrávač už jen vydává ticho (jen bez opakování skladby).</param>
 /// <param name="Channels">Stav každého kanálu (stopy) skladby.</param>
+/// <param name="NextOrder">Order, který přehrávač zahraje po hraném řádku (se skoky, smyčkami a zpožděním patternu).</param>
+/// <param name="NextRow">Řádek, který přehrávač zahraje po hraném řádku.</param>
+/// <param name="History">Řádky, které opravdu hrály před hraným řádkem, nejstarší první (nejvýš 64).</param>
 public sealed record PlaybackSnapshot(
     long OutputFrame,
     int Order,
@@ -23,7 +26,15 @@ public sealed record PlaybackSnapshot(
     int BeatsPerMinute,
     TimeSpan SongTime,
     bool HasEnded,
-    IReadOnlyList<ChannelSnapshot> Channels);
+    IReadOnlyList<ChannelSnapshot> Channels,
+    int NextOrder,
+    int NextRow,
+    IReadOnlyList<PlayedRow> History);
+
+/// <summary>
+///     Přehraný řádek: pozice v pořadí patternů a řádek.
+/// </summary>
+public readonly record struct PlayedRow(int Order, int Row);
 
 /// <summary>
 ///     Stav jednoho kanálu ve snímku přehrávání.
@@ -32,4 +43,6 @@ public sealed record PlaybackSnapshot(
 /// <param name="Period">Perioda Amigy, kterou kanál hraje (včetně portament), 0 = nic.</param>
 /// <param name="Volume">Hlasitost, se kterou se kanál mixuje (0 až 64, včetně tremola).</param>
 /// <param name="IsOn">Kanál je zapnutý (vypnutý se nemixuje).</param>
-public readonly record struct ChannelSnapshot(int InstrumentNumber, int Period, int Volume, bool IsOn);
+/// <param name="LoopRow">Řádek, kam se vrací smyčka E6x na kanálu (nastavuje E60, výchozí 0).</param>
+/// <param name="LoopCount">Kolikrát se smyčka ještě vrátí; -1 = smyčka neběží.</param>
+public readonly record struct ChannelSnapshot(int InstrumentNumber, int Period, int Volume, bool IsOn, int LoopRow, int LoopCount);

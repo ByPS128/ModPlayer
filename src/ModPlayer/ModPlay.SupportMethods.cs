@@ -173,6 +173,8 @@ public sealed partial class ModPlay
         _songTime = 0;
         _hasEnded = false;
         _positionJumped = false;
+        _playedRows = Array.Empty<PlayedRow>();
+        _hasPlayedRow = false;
         _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
         Array.Fill(_firstVisitTimes, double.NaN);
         _channelSamples = _channelSamplesEnabled ? CreateChannelSamples() : null;
@@ -359,6 +361,19 @@ public sealed partial class ModPlay
     }
 
     /// <summary>
+    ///     Přidá řádek do historie přehraných řádků. Historie je neměnné pole posledních nejvýš 64 řádků: nové pole
+    ///     vzniká jednou za řádek a snímky na něj jen odkazují, UI ho proto čte bez zámků.
+    /// </summary>
+    private void RememberPlayedRow(int order, int row)
+    {
+        var keep = Math.Min(_playedRows.Length, PlayedRowsHistoryLength - 1);
+        var history = new PlayedRow[keep + 1];
+        Array.Copy(_playedRows, _playedRows.Length - keep, history, 0, keep);
+        history[keep] = new PlayedRow(order, row);
+        _playedRows = history;
+    }
+
+    /// <summary>
     ///     Uloží stav právě zpracovaného ticku do historie snímků. Volá se z vlákna zvuku.
     /// </summary>
     private void PublishSnapshot(long outputFrame)
@@ -367,9 +382,17 @@ public sealed partial class ModPlay
         for (var track = 0; track < channels.Length; track++)
         {
             var trackData = _trackData[track];
-            channels[track] = new ChannelSnapshot(trackData.InstrumentNumber, trackData.Period_tuned, trackData.MixVolume, _song.Channels[track].IsOn);
+            channels[track] = new ChannelSnapshot(
+                trackData.InstrumentNumber,
+                trackData.Period_tuned,
+                trackData.MixVolume,
+                _song.Channels[track].IsOn,
+                trackData.PatternLoopLabel,
+                trackData.PatternLoopCount);
         }
 
+        // _order a _row jsou po zpracování řádku už pozice, kterou přehrávač zahraje jako další (skoky, smyčky
+        // i zpoždění patternu jsou v nich započtené).
         var snapshot = new PlaybackSnapshot(
             outputFrame,
             LastPlayedOrder,
@@ -380,7 +403,10 @@ public sealed partial class ModPlay
             _beatsPerMinute,
             ToTimeSpan(_songTime),
             _hasEnded,
-            channels);
+            channels,
+            _order,
+            _row,
+            _playedRows);
 
         // Nejdřív snímek, pak počet: UI, které čte souběžně, nikdy nedostane počet bez snímku.
         var index = _snapshotsCount;
