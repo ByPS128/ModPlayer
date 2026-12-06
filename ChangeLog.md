@@ -15,3 +15,10 @@ Console UI (ModPlayer.Tui) with a song browser and a now playing screen; the pla
 * Projects: ModPlayer is a class library, the demo program moved to ModPlayer.Cli, the new UI is ModPlayer.Tui (Terminal.Gui v2, .NET 10).
 * Player API for front ends: playback snapshot matched to the position the sound card plays, pause and resume, JumpToOrder from row 0 at the next tick, end of song with RepeatSong, song duration, per-channel samples for scopes, equalizer and settings getters, NoteNames.
 * The library no longer writes to the console. All songs in Mods are copied to the output.
+
+### 2026-12-07
+Playback timing verified against libopenmpt, libmodplug and recordings of real playback.
+* Fxx: values up to 0x20 set the speed, higher values the tempo, as in Impulse Tracker and ModPlug (klisje.mod no longer slows down to 32 BPM).
+* Dxx on the last row of a pattern no longer skips the next order (cndmcrrp.mod).
+* A jump (Bxx, Dxx) on a row with a pattern delay (EEx) skips the target row, as in ProTracker.
+* Song durations of all songs in the repository are checked against the reference players.
