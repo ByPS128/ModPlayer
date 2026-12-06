@@ -130,6 +130,12 @@
       <None Update="Mods\TestFiles\ScreamTracker3\2nd_pm.s3m">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Mods\rythmizer-demo-xex.mod">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Mods\rythmizer-demo-xex-stereo.mod">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
     </ItemGroup>
 
 </Project>
