@@ -313,10 +313,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             _volumeTable[i] = new int[256];
             for (var j = 0; j < 256; j++)
             {
+                // Bajt vzorku je 8bitový se znaménkem (dvojkový doplněk): 128 až 255 znamená -128 až -1.
                 var vol = j;
                 if (vol >= 128)
                 {
-                    vol -= 255 - 1;
+                    vol -= 256;
                 }
 
                 _volumeTable[i][j] = volume * i * vol / SongConstants.VolumeMax;
