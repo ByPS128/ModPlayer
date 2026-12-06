@@ -585,6 +585,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     {
         var neworder = _order;
         var newrow = _row;
+        var positionJumpOnRow = false; // Řádek má skok Bxx nebo Dxx
 
         // Loop through each track
         for (var track = 0; track < _song.NumberOfTracks; track++)
@@ -772,6 +773,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                     newrow = 0;
                     _positionJumped = true;
+                    positionJumpOnRow = true;
 
                     // // převzato z 0x0C efektu níže.
                     // _trackData[track].Volume = note.EffectParameters;
@@ -794,13 +796,16 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         newrow = 0;
                     }
 
-                    neworder = _order + 1;
+                    // Další order za tím, jehož řádek se hraje. _order už může být posunutý koncem patternu (Dxx na
+                    // řádku 63), od něj by se jeden order přeskočil.
+                    neworder = LastPlayedOrder + 1;
                     if (neworder >= _song.Length)
                     {
                         neworder = 0;
                     }
 
                     _positionJumped = true;
+                    positionJumpOnRow = true;
                     break;
 
                 // Extended effects
@@ -956,7 +961,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Set Speed
                 case 0x0F:
-                    if (effectParameters < 0x20)
+                    // Hranice speed a tempa je 0x20 včetně jako v Impulse Trackeru a ModPlugu (ProTracker 2 bere F20
+                    // jako 32 BPM). Starší skladby používají F20 jako pomlku na jeden řádek; s tempem 32 BPM by zbytek
+                    // skladby hrál 3,9× pomaleji (klisje.mod, rozhodnutí R34 podle nahrávky z Impulse Trackeru).
+                    if (effectParameters <= 0x20)
                     {
                         _speed = note.EffectParameters;
                     }
@@ -978,6 +986,22 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             if (_trackData[track].Period_tuned > 0)
             {
                 _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned);
+            }
+        }
+
+        // Skok (Bxx, Dxx) na řádku se zpožděním patternu (EEx, x > 0): ProTracker cílový řádek nehraje a pokračuje
+        // řádkem za ním. Stejně OpenMPT (test DelayBreak.mod vyrobený z cndmcrrp.mod), potvrzeno nahrávkou verze SOTA.
+        if (positionJumpOnRow && _patternDelay > 0)
+        {
+            newrow++;
+            if (newrow >= _song.RowsPerPattern)
+            {
+                newrow = 0;
+                neworder++;
+                if (neworder >= _song.Length)
+                {
+                    neworder = 0;
+                }
             }
         }
 

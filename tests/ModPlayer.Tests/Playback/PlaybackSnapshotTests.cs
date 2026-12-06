@@ -66,6 +66,34 @@ public sealed class PlaybackSnapshotTests
         snapshot.BeatsPerMinute.Should().Be(150);
     }
 
+    // F20 nastavuje speed 32, ne tempo 32 BPM: hranice je 0x20 včetně jako v Impulse Trackeru a ModPlugu (rozhodnutí
+    // R34 podle nahrávky klisje.mod). Chrání skladby, které F20 používají jako krátkou pomlku a s tempem 32 BPM by
+    // zbytek skladby hrály 3,9× pomaleji.
+    [Fact]
+    public void GetPlaybackSnapshot_AfterF20_SetsSpeedNotTempo()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithNote(row: 0, track: 0, effect: 0x0F, parameter: 0x20).Build());
+
+        PlayerHarness.RenderTicks(player, 1);
+
+        var snapshot = player.GetPlaybackSnapshot()!;
+        snapshot.Speed.Should().Be(32);
+        snapshot.BeatsPerMinute.Should().Be(125);
+    }
+
+    // F21 a výš nastavuje tempo. Chrání tempo v BPM u ProTrackerových skladeb.
+    [Fact]
+    public void GetPlaybackSnapshot_AfterF21_SetsTempo()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithNote(row: 0, track: 0, effect: 0x0F, parameter: 0x21).Build());
+
+        PlayerHarness.RenderTicks(player, 1);
+
+        var snapshot = player.GetPlaybackSnapshot()!;
+        snapshot.Speed.Should().Be(6);
+        snapshot.BeatsPerMinute.Should().Be(33);
+    }
+
     // Snímek nese pro každý kanál hraný nástroj, periodu, hlasitost a zapnutí kanálu. Chrání VU, nástroje
     // a vypnuté kanály v UI.
     [Fact]
