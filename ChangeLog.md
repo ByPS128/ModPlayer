@@ -11,7 +11,6 @@ Crash and playback accuracy fixes, covered by new unit tests (xUnit) and a mixer
 * Stop() stops the playback, the equalizer filters each channel separately at the player sample rate, Read() no longer prints dots.
 * Loaders create a new song for every load; UNIC files are recognized by their structure, unsupported formats throw NotSupportedException.
 
-### 2026-12-07
 Console UI (ModPlayer.Tui) with a song browser and a now playing screen; the player becomes a library.
 * Projects: ModPlayer is a class library, the demo program moved to ModPlayer.Cli, the new UI is ModPlayer.Tui (Terminal.Gui v2, .NET 10).
 * Player API for front ends: playback snapshot matched to the position the sound card plays, pause and resume, JumpToOrder from row 0 at the next tick, end of song with RepeatSong, song duration, per-channel samples for scopes, equalizer and settings getters, NoteNames.

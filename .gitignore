@@ -188,3 +188,6 @@ ASALocalRun/
 
 # Local History for Visual Studio
 .localhistory/
+
+# BenchmarkDotNet results (benchmarks run from the repository root write here)
+BenchmarkDotNet.Artifacts/
