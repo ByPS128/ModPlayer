@@ -27,7 +27,7 @@
   (přehrávač to řeší po kanálech) a `Bxx` s `Dxx` na jednom řádku náhled sčítá podle ProTrackeru, kdežto přehrávač
   nechá platit pozdější kanál (odložený nález 17, žádná skladba v repu to nemá).
 - **TDD:** testy snímku (`PlaybackSnapshotTests`, další pozice, smyčka, historie, zpoždění, 64 řádků) a rozložení
-  (`PatternLayoutTests`, 16 testů) selhaly na kódu bez změny. Obrazovka ověřená spuštěním s `cndmcrrp.mod`
+  (`PatternLayoutTests`, 15 testů) selhaly na kódu bez změny. Obrazovka ověřená spuštěním s `cndmcrrp.mod`
   (snímek `docs/images/tui-player.png`).
 - **Výkon** (BenchmarkDotNet, výchozí job, jedna sekunda zvuku 44 100 Hz, stereo): čas mixeru v rozptylu měření
   (space_debris bez převzorkování 340 μs, s převzorkováním 746 μs; 8_belle-helene 430 μs a 992 μs). Alokace
