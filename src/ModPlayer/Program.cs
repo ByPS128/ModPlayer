@@ -13,7 +13,7 @@ public sealed class Program
     //private static string modFileNameToPlay = "Mods\\chaos_engine_title.mod";
     //private static string modFileNameToPlay = "Mods\\cndmcrrp.mod";
     //private static string modFileNameToPlay = "Mods\\space_debris.mod";
-    //private static string modFileNameToPlay = "Mods\\klisje.mod";
+    private static string modFileNameToPlay = "Mods\\klisje.mod";
     //private static string modFileNameToPlay = "Mods\\lotus2-title.mod";
     //private static string modFileNameToPlay = "Mods\\loader.mod";
     //private static string modFileNameToPlay = "Mods\\loadsong.mod";
@@ -22,7 +22,7 @@ public sealed class Program
     //private static string modFileNameToPlay = "Mods\\brimble-superfrog-title.mod";
     //private static string modFileNameToPlay = "Mods\\lethald2.mod";
     //private static string modFileNameToPlay = "Mods\\desert1.mod";
-    private static string modFileNameToPlay = "Mods\\desert2.mod";
+    //private static string modFileNameToPlay = "Mods\\desert2.mod";
     //private static string modFileNameToPlay = "Mods\\desert3.mod";
     //private static string modFileNameToPlay = "Mods\\the_loop_-_loader.mod";
     //private static string modFileNameToPlay = "Mods\\tequila.mod";
