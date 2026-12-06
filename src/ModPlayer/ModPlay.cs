@@ -46,6 +46,16 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     // Příkazy z jiných vláken, které mění pozici přehrávání; provede je vlákno zvuku na hranici ticku.
     private readonly ConcurrentQueue<Action> _pendingCommands = new();
 
+    // Historie snímků přehrávání jako kruhový buffer (délka je mocnina dvou). Musí pokrýt buffer zvukového výstupu:
+    // 300 ms výchozí latence NAudio je při nejrychlejším tempu (BPM 255, tick 9,8 ms) 31 ticků.
+    private const int SnapshotHistoryLength = 256;
+    private PlaybackSnapshot?[] _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+    private long _snapshotsCount; // Počet snímků vydaných od PrepareToPlay
+    private long _outputFrames; // Počet snímků výstupu vydaných z Read od PrepareToPlay
+    private long _framesAtPlayStart; // _outputFrames ve chvíli, kdy začal hrát současný zvukový výstup
+    private double _songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
+    private bool _hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
+
     private int[][] _volumeTable = null!;
 
     internal int NumberOfBands = 0;
@@ -94,6 +104,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
         // If our device is already open then close it
         Stop();
+
+        // Nový výstup hlásí přehranou pozici od nuly; odpovídá místu, kam mixer došel teď.
+        _framesAtPlayStart = Volatile.Read(ref _outputFrames);
 
         // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
         _wavePlayer = _wavePlayerFactory();
@@ -231,6 +244,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 ApplyPendingCommands();
 
                 // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
+                var tickSeconds = TickSeconds();
                 _tickSamplesLeft = NextTickSamples();
 
                 // If we're on tick 0 then update the row
@@ -269,6 +283,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 {
                     UpdateEffects();
                 }
+
+                PublishSnapshot(_outputFrames + currentPositionInOutputBuffer);
+                _songTime += tickSeconds;
 
                 // Move on to next tick
                 _tick++;
@@ -390,8 +407,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             pool.Return(rentedMixedOutputArray);
         }
 
-        //return currentPositionInOutputBuffer;
-        var a = currentPositionInOutputBuffer;
+        // Pozici výstupu čte UI z jiného vlákna (GetPlaybackSnapshot).
+        Volatile.Write(ref _outputFrames, _outputFrames + currentPositionInOutputBuffer);
+
         return (samplesCount - samplesToMix) * bufferBytesPerPosition;
     }
 

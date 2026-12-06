@@ -107,6 +107,15 @@ public sealed partial class ModPlay
         // Příkazy zadané pro předchozí skladbu už neplatí.
         _pendingCommands.Clear();
 
+        // Snímky a pozice ve výstupu patří předchozí skladbě. Nejdřív nové pole, pak počet: UI, které čte souběžně,
+        // tak dostane buď prázdnou historii, nebo starou celou.
+        _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+        Volatile.Write(ref _snapshotsCount, 0);
+        Volatile.Write(ref _outputFrames, 0);
+        _framesAtPlayStart = 0;
+        _songTime = 0;
+        _hasEnded = false;
+
         // If we're playying in surround then clear the delay buffers
         if (_channelsKind == ChannelsVariation.Surround)
         {
@@ -148,6 +157,95 @@ public sealed partial class ModPlay
         {
             pool.Return(buffer);
         }
+    }
+
+    /// <inheritdoc />
+    public PlaybackSnapshot? GetPlaybackSnapshot()
+    {
+        // Pole se lokálně zkopíruje: PrepareToPlay ho může vyměnit.
+        var snapshots = _snapshots;
+        var count = Volatile.Read(ref _snapshotsCount);
+        if (count == 0)
+        {
+            return null;
+        }
+
+        // Nejnovější snímek, který už zvukovka začala hrát. Kdyby hlásila místo starší než celá historie, vrátí se
+        // nejstarší uložený.
+        var playedFrame = GetPlayedFrame();
+        PlaybackSnapshot? oldest = null;
+        for (var index = count - 1; index >= Math.Max(0, count - SnapshotHistoryLength); index--)
+        {
+            var snapshot = Volatile.Read(ref snapshots[index & (SnapshotHistoryLength - 1)]);
+            if (snapshot is null)
+            {
+                continue;
+            }
+
+            if (snapshot.OutputFrame <= playedFrame)
+            {
+                return snapshot;
+            }
+
+            oldest = snapshot;
+        }
+
+        return oldest;
+    }
+
+    /// <summary>
+    ///     Pozice ve výstupu (snímky od PrepareToPlay), kterou zvukovka právě přehrává. Bez zvukového výstupu, který
+    ///     pozici hlásí, je to místo, kam došel mixer.
+    /// </summary>
+    private long GetPlayedFrame()
+    {
+        var renderedFrames = Volatile.Read(ref _outputFrames);
+        if (_wavePlayer is not IWavePosition position)
+        {
+            return renderedFrames;
+        }
+
+        var blockAlign = position.OutputWaveFormat?.BlockAlign ?? WaveFormat.BlockAlign;
+        var playedFrames = _framesAtPlayStart + position.GetPosition() / blockAlign;
+        return Math.Min(playedFrames, renderedFrames);
+    }
+
+    /// <summary>
+    ///     Uloží stav právě zpracovaného ticku do historie snímků. Volá se z vlákna zvuku.
+    /// </summary>
+    private void PublishSnapshot(long outputFrame)
+    {
+        var channels = new ChannelSnapshot[_song.NumberOfTracks];
+        for (var track = 0; track < channels.Length; track++)
+        {
+            var trackData = _trackData[track];
+            channels[track] = new ChannelSnapshot(trackData.InstrumentNumber, trackData.Period_tuned, trackData.MixVolume, _song.Channels[track].IsOn);
+        }
+
+        var snapshot = new PlaybackSnapshot(
+            outputFrame,
+            LastPlayedOrder,
+            _song.Orders[LastPlayedOrder],
+            LastPlayedRow,
+            _tick,
+            _speed,
+            _beatsPerMinute,
+            TimeSpan.FromSeconds(_songTime),
+            _hasEnded,
+            channels);
+
+        // Nejdřív snímek, pak počet: UI, které čte souběžně, nikdy nedostane počet bez snímku.
+        var index = _snapshotsCount;
+        Volatile.Write(ref _snapshots[index & (SnapshotHistoryLength - 1)], snapshot);
+        Volatile.Write(ref _snapshotsCount, index + 1);
+    }
+
+    /// <summary>
+    ///     Délka dalšího ticku v sekundách: 2,5 / BPM (časování ProTrackeru přes časovač CIA).
+    /// </summary>
+    private double TickSeconds()
+    {
+        return 2.5 / _beatsPerMinute;
     }
 
     /// <summary>

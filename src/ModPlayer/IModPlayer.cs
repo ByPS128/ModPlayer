@@ -52,4 +52,10 @@ public interface IModPlayer
     void PrepareToPlay(Song song, int playbackFrequencyInHz, int bitsPerSample, ChannelsVariation channelsKind, int volumeLevel);
 
     void WriteWaveData(Stream waveOut, int milliseconds);
+
+    /// <summary>
+    ///     Stav přehrávání v místě, které zvukovka právě přehrává (mixer je o buffer výstupu napřed). Bez zvukového
+    ///     výstupu poslední zpracovaný tick. Null, dokud se nezpracoval žádný tick. Volat jde z libovolného vlákna.
+    /// </summary>
+    PlaybackSnapshot? GetPlaybackSnapshot();
 }
