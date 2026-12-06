@@ -74,6 +74,7 @@ public sealed partial class ModPlay
         _speed = 6;
         _beatsPerMinute = 125;
         _tickSamplesLeft = 0;
+        _tickSamplesFraction = 0;
         _order = 0;
         _row = 0;
         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
@@ -118,6 +119,19 @@ public sealed partial class ModPlay
         {
             pool.Return(buffer);
         }
+    }
+
+    /// <summary>
+    ///     Počet vzorků dalšího ticku. Tick trvá 2,5 / BPM sekundy (časování ProTrackeru přes časovač CIA), při BPM 125
+    ///     a 44 100 Hz přesně 882 vzorků. Obecně to celé číslo není, zlomek se proto přenáší do dalšího ticku, aby
+    ///     skladba tempem neujížděla.
+    /// </summary>
+    private int NextTickSamples()
+    {
+        _tickSamplesFraction += WaveFormat.SampleRate * 5.0 / (_beatsPerMinute * 2);
+        var samples = (int) _tickSamplesFraction;
+        _tickSamplesFraction -= samples;
+        return samples;
     }
 
     private int Clip(int value, int lowClip, int hiClip)

@@ -36,6 +36,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private int _tick; // Current tick number (there are "_speed" ticks between each row)
     private int _tickSamplesLeft; // Number of samples left to mix for the current tick
+    private double _tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
     private TrackData[] _trackData = null!; // Stores info for each track being played
     private WaveOutEvent? _waveEvent; // The WaveOutEvent object used to play the mod
 
@@ -49,6 +50,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     }
 
     public bool ResamplingEnabled { get; set; } = false;
+
+    /// <summary>
+    ///     Pozice v pořadí patternů a řádek, které přehrávač naposledy načetl ke hraní (pro testy a diagnostiku).
+    /// </summary>
+    internal int LastPlayedOrder { get; private set; }
+
+    internal int LastPlayedRow { get; private set; }
 
     public void Dispose()
     {
@@ -108,12 +116,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     {
         Console.Write(".");
 
-        // Calculate the number of samples per tick.
-        // The number of ticks is not constant and changes depending on the "speed" setting. For example, if "speed"
-        // is set to 6, it means that each line of the pattern will have 6 ticks. This value can be dynamically changed
-        // during the song using effects that change the playback speed.
-        var samplesPerBeat = WaveFormat.SampleRate / (_beatsPerMinute * 2 / 5);
-
         // Calculate the number of samples per tick
         var outputBufferSize = count - offset;
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
@@ -140,8 +142,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Only move on to the next tick if we finished mixing the last
             if (_tickSamplesLeft == 0)
             {
-                // Set the number of samples to mix in next tick chunk
-                _tickSamplesLeft = samplesPerBeat;
+                // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
+                _tickSamplesLeft = NextTickSamples();
 
                 // If we're on tick 0 then update the row
                 if (_tick == 0)
@@ -154,6 +156,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         // Get this row
                         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
+                        LastPlayedOrder = _order;
+                        LastPlayedRow = _row;
 
                         // Set up for next row (effect might change these values later)
                         _row++;
