@@ -124,8 +124,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// <returns>We return the number of bytes written</returns>
     public int Read(byte[] buffer, int offset, int count)
     {
-        Console.Write(".");
-
         // Calculate the number of samples per tick
         var outputBufferSize = count - offset;
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
