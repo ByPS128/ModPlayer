@@ -44,7 +44,7 @@ dotnet run --project src/ModPlayer.Tui -- path\to\song.mod
 | 1 to 9, 0 | turn a channel off and on, all channels on (Czech keyboard: + ě š č ř ž ý á í, é) |
 | PgUp PgDn | scroll the channels when they do not fit |
 | R, I, E | repeat the song, resampling, equalizer |
-| S | pattern view: sticky (the next order follows the end of the pattern, row 00 and jump targets in red; default) or classic (the current pattern only) |
+| S | pattern view: sticky (default; above are the rows that really played, below what will play including jumps and loops, row 00 and jump targets in red) or classic (the current pattern only) |
 | N, P | next and previous song in the folder |
 | Esc or Tab, Ctrl+Q | back to the browser, quit |
 
