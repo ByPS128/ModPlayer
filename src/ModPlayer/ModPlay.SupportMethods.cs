@@ -98,7 +98,8 @@ public sealed partial class ModPlay
     public void WriteWaveData(Stream waveOut, int milliseconds)
     {
         var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
-        var totalBytesNeeded = WaveFormat.SampleRate * milliseconds * bufferBytesPerPosition / 2 * 2;
+        // Počet snímků = frekvence * ms / 1000; v long, protože už 44 100 * 120 000 se do int nevejde.
+        var totalBytesNeeded = (long) WaveFormat.SampleRate * milliseconds / 1000 * bufferBytesPerPosition;
 
         var bufferLength = WaveFormat.SampleRate / 8; // Buffer size for 1/8 second of audio
         var doubleBufferLength = bufferLength * WaveFormat.Channels;
@@ -106,10 +107,12 @@ public sealed partial class ModPlay
         var buffer = pool.Rent(doubleBufferLength); // 2 bytes per sample
         try
         {
-            var bytesGenerated = 0;
+            // Blok zarovnaný na celé snímky, jinak by Read vrátil méně bajtů, než se čeká.
+            var chunkBytes = buffer.Length - buffer.Length % bufferBytesPerPosition;
+            var bytesGenerated = 0L;
             while (bytesGenerated < totalBytesNeeded)
             {
-                var bytesToGenerate = Math.Min(buffer.Length, totalBytesNeeded - bytesGenerated);
+                var bytesToGenerate = (int) Math.Min(chunkBytes, totalBytesNeeded - bytesGenerated);
                 var bytesRead = Read(buffer, 0, bytesToGenerate);
                 waveOut.Write(buffer, 0, bytesRead);
                 bytesGenerated += bytesRead;
