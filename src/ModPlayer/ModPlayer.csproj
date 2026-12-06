@@ -109,6 +109,21 @@
       <None Update="Mods\TestFiles\LaxityTracker2\HiddenPart.unic">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+      <None Update="Mods\cyberotica.mod">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Mods\remixedtitle.mod">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Mods\TestFiles\FastTracker2\petit_chose.xm">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Mods\TestFiles\FastTracker2\sea_breezeicing98.xm">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+      <None Update="Mods\TestFiles\ScreamTracker3\2nd_pm.s3m">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
     </ItemGroup>
 
 </Project>
