@@ -880,10 +880,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        var sineIndex = (_trackData[track].SinePosition & (SongConstants.SinusTable64High - SongConstants.SinusTable64Low)) + SongConstants.SinusTable64Low;
-        var vibratoAdjustment = Clip((_trackData[track].TremoloDepth * SongConstants.SineTable64[sineIndex]) >> 6, SongConstants.VolumeMin, SongConstants.VolumeMax); // div64
+        // Pozice se maskuje na 64 kroků tabulky (0 až 63); celá perioda tremola trvá 64 / rychlost ticků.
+        var sine = SongConstants.SineTable64[_trackData[track].SinePosition & (SongConstants.SineTable64.Length - 1)];
 
-        _trackData[track].MixVolume = vibratoAdjustment;
+        // Jako v ProTrackeru: odchylka |sinus| * hloubka / 64 se přičte k hlasitosti nástroje, v záporné půlvlně odečte.
+        var volumeAdjustment = Math.Sign(sine) * ((Math.Abs(sine) * _trackData[track].TremoloDepth) >> 6);
+        _trackData[track].MixVolume = Clip(_trackData[track].Volume + volumeAdjustment, SongConstants.VolumeMin, SongConstants.VolumeMax);
         _trackData[track].SinePosition += _trackData[track].TremoloSpeed;
     }
 
