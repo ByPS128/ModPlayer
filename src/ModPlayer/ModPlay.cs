@@ -57,6 +57,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private double _songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
     private bool _hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
     private bool _positionJumped; // Na příští pozici se jde skokem (Bxx, Dxx, konec seznamu orderů), ne dalším řádkem
+
+    // Řádky, které opravdu hrály před hraným řádkem (pro plynulé pattern view), a jestli už nějaký řádek hraje.
+    private const int PlayedRowsHistoryLength = 64;
+    private PlayedRow[] _playedRows = Array.Empty<PlayedRow>();
+    private bool _hasPlayedRow;
     private double[] _firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
     private double[]? _timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
 
@@ -558,6 +563,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         {
             _firstVisitTimes[position] = _songTime;
         }
+
+        // Dosud hraný řádek patří do historie; řádek zopakovaný zpožděním patternu sem nevede, ten se nenačítá znovu.
+        if (_hasPlayedRow && _analysisOnly is false)
+        {
+            RememberPlayedRow(LastPlayedOrder, LastPlayedRow);
+        }
+
+        _hasPlayedRow = true;
 
         // Get this row
         _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];

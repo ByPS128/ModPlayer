@@ -88,7 +88,15 @@ a UI jsou oddělené: přehrávač je knihovna, UI samostatný projekt, který h
   varianty smyčky. Výsledek s čísly do ADR.
 - Jednou se při focení přeskočily skladby (8_belle-helene → fatale). V 11 bězích s diagnostikou se to nezopakovalo
   a nepřišla žádná klávesa; nejspíš psal Petr ve chvíli, kdy okno testu převzalo fokus (neověřeno).
-- Zbývá: PR a ADR s číslem PR.
+- UI je v `main` (PR 2), opravy časování z poslechu skladeb také (PR 3). Plynulé pattern view (R38 až R42) jde
+  ve větvi `feature/sticky-pattern-view`.
+- Zbývá: R26.
+
+## Budoucí možnosti (neplánované, Petr 7. 12. 2026)
+
+- Registrovat přehrávač ve Windows jako program pro `.mod` a další přípony skladeb (otevření dvojklikem).
+  Předtím zjistit, kolik souborů vydání potřebuje: `dotnet publish` umí jeden spustitelný soubor i s runtime
+  (`-p:PublishSingleFile=true --self-contained`); velikost a případné soubory navíc pro Terminal.Gui neověřeno.
 
 ## Měření mixeru (`MixerBenchmarks`, μs na 1 s zvuku)
 

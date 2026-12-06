@@ -22,3 +22,6 @@ Playback timing verified against libopenmpt, libmodplug and recordings of real p
 * Dxx on the last row of a pattern no longer skips the next order (cndmcrrp.mod).
 * A jump (Bxx, Dxx) on a row with a pattern delay (EEx) skips the target row, as in ProTracker.
 * Song durations of all songs in the repository are checked against the reference players.
+
+Sticky pattern view in the console UI (default, S switches to the classic view): the next order follows the end of the pattern like in Open Cubic Player, the rows above are the rows that really played, the preview below plays Bxx and Dxx jumps and E6x loops like the player, row 00 and jump targets are marked red, row numbers are shown on both sides.
+* The playback snapshot carries the next position, the pattern loop state of every channel and the last 64 played rows.

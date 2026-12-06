@@ -110,9 +110,82 @@ public sealed class PlaybackSnapshotTests
 
         var channels = player.GetPlaybackSnapshot()!.Channels;
         channels.Should().HaveCount(4);
-        channels[1].Should().Be(new ChannelSnapshot(InstrumentNumber: 1, Period: 428, Volume: 40, IsOn: true));
+        channels[1].Should().Be(new ChannelSnapshot(InstrumentNumber: 1, Period: 428, Volume: 40, IsOn: true, LoopRow: 0, LoopCount: -1));
         channels[0].InstrumentNumber.Should().Be(0);
         channels[2].IsOn.Should().BeFalse();
+    }
+
+    // Snímek nese pozici, kterou přehrávač po hraném řádku opravdu zahraje, i se skokem Dxx. Chrání náhled plynulého
+    // pattern view (rozhodnutí R39 a R40).
+    [Fact]
+    public void GetPlaybackSnapshot_NextPosition_FollowsPatternBreak()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithOrders(0, 1).WithNote(row: 0, track: 0, effect: 0x0D, parameter: 0x05).Build());
+
+        PlayerHarness.RenderTicks(player, 1);
+
+        var snapshot = player.GetPlaybackSnapshot()!;
+        snapshot.NextOrder.Should().Be(1);
+        snapshot.NextRow.Should().Be(5);
+    }
+
+    // U smyčky E6x snímek nese návrat na začátek smyčky a stav smyčky kanálu (začátek a zbývající opakování).
+    // Chrání náhled, který smyčky odehraje stejně jako přehrávač (rozhodnutí R40).
+    [Fact]
+    public void GetPlaybackSnapshot_PatternLoop_ReportsLoopStateAndJumpBack()
+    {
+        var song = new SongBuilder()
+            .WithNote(row: 1, track: 0, effect: 0x0E, parameter: 0x60)
+            .WithNote(row: 2, track: 0, effect: 0x0E, parameter: 0x62)
+            .Build();
+        var player = PlayerHarness.Prepare(song);
+
+        PlayerHarness.RenderTicks(player, 2 * 6 + 1);
+
+        var snapshot = player.GetPlaybackSnapshot()!;
+        snapshot.Row.Should().Be(2);
+        snapshot.NextRow.Should().Be(1);
+        snapshot.Channels[0].LoopRow.Should().Be(1);
+        snapshot.Channels[0].LoopCount.Should().Be(1);
+    }
+
+    // Snímek nese řádky, které opravdu hrály před hraným řádkem, nejstarší první. Chrání horní část plynulého
+    // pattern view, která ukazuje skutečnou cestu i po skocích (rozhodnutí R41).
+    [Fact]
+    public void GetPlaybackSnapshot_History_ListsRowsPlayedBefore()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().Build());
+
+        PlayerHarness.RenderTicks(player, 3 * 6 + 1);
+
+        player.GetPlaybackSnapshot()!.History.Should().Equal(new PlayedRow(0, 0), new PlayedRow(0, 1), new PlayedRow(0, 2));
+    }
+
+    // Řádek opakovaný zpožděním patternu (EEx) je v historii jednou. Chrání před zdvojenými řádky nahoře.
+    [Fact]
+    public void GetPlaybackSnapshot_History_DoesNotRepeatDelayedRow()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithNote(row: 1, track: 0, effect: 0x0E, parameter: 0xE2).Build());
+
+        PlayerHarness.RenderTicks(player, 4 * 6 + 1);
+
+        var snapshot = player.GetPlaybackSnapshot()!;
+        snapshot.Row.Should().Be(2);
+        snapshot.History.Should().Equal(new PlayedRow(0, 0), new PlayedRow(0, 1));
+    }
+
+    // Historie drží posledních 64 řádků. Chrání paměť při dlouhém přehrávání.
+    [Fact]
+    public void GetPlaybackSnapshot_History_KeepsLast64Rows()
+    {
+        var player = PlayerHarness.Prepare(new SongBuilder().WithOrders(0, 1).Build());
+
+        PlayerHarness.RenderTicks(player, 70 * 6 + 1);
+
+        var history = player.GetPlaybackSnapshot()!.History;
+        history.Should().HaveCount(64);
+        history[0].Should().Be(new PlayedRow(0, 6));
+        history[^1].Should().Be(new PlayedRow(1, 5));
     }
 
     // Mixer je o buffer zvukového výstupu napřed. Snímek proto odpovídá místu, které zvukovka právě přehrává
