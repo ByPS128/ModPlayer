@@ -832,7 +832,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         // Retrig note
                         case 0x9:
-                            if (_tick % effectParameterY == effectParameterY - 1)
+                            // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
+                            if (effectParameterY > 0 && _tick % effectParameterY == effectParameterY - 1)
                             {
                                 _trackData[track].InInstrumentPosition = 0;
                             }
