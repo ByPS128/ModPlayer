@@ -25,3 +25,5 @@ Playback timing verified against libopenmpt, libmodplug and recordings of real p
 
 Sticky pattern view in the console UI (default, S switches to the classic view): the next order follows the end of the pattern like in Open Cubic Player, the rows above are the rows that really played, the preview below plays Bxx and Dxx jumps and E6x loops like the player, row 00 and jump targets are marked red, row numbers are shown on both sides.
 * The playback snapshot carries the next position, the pattern loop state of every channel and the last 64 played rows.
+
+JumpToOrder sets the speed and tempo the target order starts with in normal playback, in both directions (teenagdi.mod played at the wrong speed after jumping with the arrow keys). The song analysis remembers them for every position; an order the song never reaches gets them from the Fxx commands of the orders before it.

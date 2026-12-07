@@ -65,6 +65,17 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private double[] _firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
     private double[]? _timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
 
+    // Speed a tempo, se kterými pozice při první návštěvě začíná (před efekty jejího řádku), a totéž z průchodu
+    // nanečisto: skok na order je podle nich nastaví.
+    private int[] _firstVisitSpeeds = Array.Empty<int>();
+    private int[] _firstVisitTempos = Array.Empty<int>();
+    private int[]? _timelineSpeeds;
+    private int[]? _timelineTempos;
+
+    // Speed a tempo na začátku skladby (ProTracker).
+    private const int DefaultSpeed = 6;
+    private const int DefaultTempo = 125;
+
     // Průchod nanečisto, který počítá délku skladby: nevydává snímky a nemá zvukový výstup.
     private readonly bool _analysisOnly;
 
@@ -562,6 +573,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         if (isVisited is false)
         {
             _firstVisitTimes[position] = _songTime;
+            _firstVisitSpeeds[position] = _speed;
+            _firstVisitTempos[position] = _beatsPerMinute;
         }
 
         // Dosud hraný řádek patří do historie; řádek zopakovaný zpožděním patternu sem nevede, ten se nenačítá znovu.

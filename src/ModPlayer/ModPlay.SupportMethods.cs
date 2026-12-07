@@ -34,7 +34,53 @@ public sealed partial class ModPlay
             {
                 _songTime = _timeline[position];
             }
+
+            // Speed a tempo, se kterými cílový order začíná při normálním přehrávání; jinak by se hrálo tempem místa,
+            // odkud se skákalo (teenagdi.mod mění speed mezi ordery 5 a 9).
+            (_speed, _beatsPerMinute) = SpeedAndTempoAtOrderStart(newOrderNumber);
         });
+    }
+
+    /// <summary>
+    ///     Speed a tempo na začátku orderu. Z průchodu nanečisto, tedy stav, se kterým order začne při normálním
+    ///     přehrávání. Order, kam průchod nedošel (přeskočí ho skok), dostane výchozí hodnoty změněné příkazy Fxx
+    ///     orderů před ním v pořadí (skoky se tu nesledují).
+    /// </summary>
+    private (int Speed, int Tempo) SpeedAndTempoAtOrderStart(int order)
+    {
+        var position = order * _song.RowsPerPattern;
+        if (_timeline is not null && _timelineSpeeds is not null && _timelineTempos is not null && double.IsNaN(_timeline[position]) is false)
+        {
+            return (_timelineSpeeds[position], _timelineTempos[position]);
+        }
+
+        var speed = DefaultSpeed;
+        var tempo = DefaultTempo;
+        for (var previousOrder = 0; previousOrder < order; previousOrder++)
+        {
+            foreach (var row in _song.Patterns[_song.Orders[previousOrder]].Row)
+            {
+                foreach (var note in row.Note)
+                {
+                    // F00 se přeskakuje: nulový speed by přehrávání nehrál (odložený nález 15).
+                    if (note.Effect != 0x0F || note.EffectParameters == 0)
+                    {
+                        continue;
+                    }
+
+                    if (note.EffectParameters <= 0x20)
+                    {
+                        speed = note.EffectParameters;
+                    }
+                    else
+                    {
+                        tempo = note.EffectParameters;
+                    }
+                }
+            }
+        }
+
+        return (speed, tempo);
     }
 
     // Strop průchodu nanečisto. Skladba, která do té doby neskončí ani se nevrátí, nemá známou délku.
@@ -47,6 +93,8 @@ public sealed partial class ModPlay
     private void AnalyzeSong()
     {
         _timeline = null;
+        _timelineSpeeds = null;
+        _timelineTempos = null;
         SongDuration = null;
         try
         {
@@ -58,13 +106,17 @@ public sealed partial class ModPlay
             }
 
             _timeline = analyzer._firstVisitTimes;
+            _timelineSpeeds = analyzer._firstVisitSpeeds;
+            _timelineTempos = analyzer._firstVisitTempos;
             SongDuration = analyzer._hasEnded ? ToTimeSpan(analyzer._songTime) : null;
         }
         catch (Exception)
         {
             // Délka je jen informace pro UI. Chyba průchodu nanečisto nesmí znemožnit přehrávání; stejná chyba by se
-            // při přehrávání projevila až na svém místě ve skladbě.
+            // při přehrávání projevila až na svém místě ve skladbě. Skok na order pak speed a tempo dopočítá z Fxx.
             _timeline = null;
+            _timelineSpeeds = null;
+            _timelineTempos = null;
             SongDuration = null;
         }
     }
@@ -151,8 +203,8 @@ public sealed partial class ModPlay
         }
 
         // Get ready to play
-        _speed = 6;
-        _beatsPerMinute = 125;
+        _speed = DefaultSpeed;
+        _beatsPerMinute = DefaultTempo;
         _tickSamplesLeft = 0;
         _tickSamplesFraction = 0;
         _order = 0;
@@ -177,6 +229,8 @@ public sealed partial class ModPlay
         _hasPlayedRow = false;
         _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
         Array.Fill(_firstVisitTimes, double.NaN);
+        _firstVisitSpeeds = new int[_firstVisitTimes.Length];
+        _firstVisitTempos = new int[_firstVisitTimes.Length];
         _channelSamples = _channelSamplesEnabled ? CreateChannelSamples() : null;
 
         if (_analysisOnly is false)

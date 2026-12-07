@@ -91,6 +91,7 @@ public sealed class RealSongsTests
             new object[] { "rythmizer-demo-xex.mod", 142.61, knownDifference },
             new object[] { "sahara.mod", 184.32, exact },
             new object[] { "space_debris.mod", 305.94, exact },
+            new object[] { "teenagdi.mod", 134.93, exact },
             new object[] { "tequila.mod", 102.40, exact },
             new object[] { "testlast.mod", 163.40, exact },
             new object[] { "the_loop_-_loader.mod", 76.80, exact },
