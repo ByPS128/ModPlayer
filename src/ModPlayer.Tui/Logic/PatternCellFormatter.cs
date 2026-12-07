@@ -12,8 +12,12 @@ internal static class PatternCellFormatter
 
     public static string Format(NoteData note)
     {
-        var instrument = note.InstrumentNumber > 0 ? note.InstrumentNumber.ToString("X2") : "..";
-        var effect = note.Effect == 0 && note.EffectParameters == 0 ? "..." : $"{note.Effect:X1}{note.EffectParameters:X2}";
+        var instrument = note.InstrumentNumber > 0
+            ? note.InstrumentNumber.ToString("X2")
+            : "..";
+        var effect = note.Effect == 0 && note.EffectParameters == 0
+            ? "..."
+            : $"{note.Effect:X1}{note.EffectParameters:X2}";
         return $"{NoteNames.FromPeriod(note.Period)} {instrument} {effect}";
     }
 }

@@ -97,7 +97,7 @@ public sealed class Program
 
         // Inicializace BandControls dynamicky podle počtu pásem
         var bandControls = InitializeBandControls(numberOfBands);
-        
+
         // Dynamická inicializace pole pro zisky
         var gains = new float[numberOfBands]; // Dynamicky podle počtu pásem
         const float gainStep = 1.0f; // Kolik přidávat/ubírat na zisku při každém stisknutí
@@ -186,7 +186,7 @@ public sealed class Program
 
         return bandControls;
     }
-    
+
     private static bool DetermineIfParameterPresent(string[]? args, string parameterName)
     {
         if (args is null || args.Length == 0)

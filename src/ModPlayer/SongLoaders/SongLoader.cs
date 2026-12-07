@@ -16,21 +16,21 @@ public static class SongLoader
         () => new UnicLoader()
     };
 
-     public static Song LoadFromFile(string songFileName)
-     {
-         using var stream = File.OpenRead(songFileName);
-         var song = LoadFromStream(stream);
-         song.SetSourceFileName(songFileName);
+    public static Song LoadFromFile(string songFileName)
+    {
+        using var stream = File.OpenRead(songFileName);
+        var song = LoadFromStream(stream);
+        song.SetSourceFileName(songFileName);
 
-         return song;
-     }
+        return song;
+    }
 
-     public static Song LoadFromStream(FileStream stream)
-     {
-         var modFileData = ReadStreamToByteArray(stream);
-         return LoadFromSpan(new Span<byte>(modFileData));
-     }
-    
+    public static Song LoadFromStream(FileStream stream)
+    {
+        var modFileData = ReadStreamToByteArray(stream);
+        return LoadFromSpan(new Span<byte>(modFileData));
+    }
+
     public static Song LoadFromSpan(Span<byte> songData)
     {
         return GetLoader(songData)
@@ -70,6 +70,4 @@ public static class SongLoader
 
         return buffer;
     }
-
 }
-

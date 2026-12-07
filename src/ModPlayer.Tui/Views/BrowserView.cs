@@ -119,7 +119,9 @@ internal sealed class BrowserView : View
             selected = Math.Max(0, entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
         }
 
-        list.SelectedItem = entries.Count > 0 ? selected : null;
+        list.SelectedItem = entries.Count > 0
+            ? selected
+            : null;
         ShowSelectedInfo();
     }
 

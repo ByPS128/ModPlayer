@@ -52,7 +52,9 @@ public sealed class SongDirectoryTests : IDisposable
         var support = new SongSupport(path =>
         {
             loads++;
-            return path.EndsWith(".mod") ? TestSongs.Create() : throw new NotSupportedException("The song format is not supported.");
+            return path.EndsWith(".mod")
+                ? TestSongs.Create()
+                : throw new NotSupportedException("The song format is not supported.");
         });
 
         support.IsSupported("a.mod").Should().BeTrue();

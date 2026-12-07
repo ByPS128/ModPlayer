@@ -107,3 +107,22 @@ dotnet_diagnostic.IDE1006.severity = error
 
 # CS8981: The type name 'typename' only contains lower-cased ascii characters.
 dotnet_diagnostic.CS8981.severity = none
+
+# Formátování v Rideru (ReSharper) a v jb cleanupcode. Build tyto volby nehlídá, uplatní je přeformátování kódu.
+# Podmíněný výraz "a ? b : c" se rozepíše na 3 řádky, vnořený po úrovních. Ostatní volby drží dnešní styl (mezera
+# za přetypováním, atribut na vlastním řádku, dlouhé řádky se nezalamují, zarovnání mezerami zůstává), aby
+# přeformátování neměnilo nic dalšího.
+resharper_csharp_wrap_ternary_expr_style = chop_always
+resharper_csharp_nested_ternary_style = expanded
+resharper_csharp_wrap_before_ternary_opsigns = true
+csharp_space_after_cast = true
+resharper_csharp_extra_spaces = leave_all
+resharper_csharp_wrap_lines = false
+resharper_csharp_place_accessorholder_attribute_on_same_line = never
+resharper_csharp_place_field_attribute_on_same_line = never
+resharper_csharp_place_method_attribute_on_same_line = never
+resharper_csharp_place_type_attribute_on_same_line = never
+resharper_csharp_blank_lines_around_field = 0
+
+# Úsek mezi komentáři "// @formatter:off" a "// @formatter:on" formátovač nemění (obrázky zarovnané v komentářích).
+resharper_formatter_tags_enabled = true

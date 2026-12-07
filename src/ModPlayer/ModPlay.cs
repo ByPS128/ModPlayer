@@ -263,7 +263,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // Calculate the number of samples per tick
         var outputBufferSize = count - offset;
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
-        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
+        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8
+            ? 1
+            : 2) * WaveFormat.Channels;
         var samplesCount = outputBufferSize / bufferBytesPerPosition;
         var samplesBufferSize = samplesCount;
 
@@ -315,7 +317,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
             // Ok, so we know that we gotta mix 'tickSamplesLeft' samples into this buffer, see how much room we actually got
             // We will use a smaller number of samples.
-            var currentTickSamplesToMixCount = tickSamplesLeft > samplesToMix ? samplesToMix : tickSamplesLeft;
+            var currentTickSamplesToMixCount = tickSamplesLeft > samplesToMix
+                ? samplesToMix
+                : tickSamplesLeft;
 
             // Make a note that we've added this amount
             tickSamplesLeft -= currentTickSamplesToMixCount;
@@ -380,26 +384,50 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     for (i = 0, j = 0; i < surroundSoundDelay; i++, j += 2)
                     {
                         thissample = ((left[i] + bufferOfRightChannel[i]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                         thissample = ((right[i] + bufferOfLeftChannel[i]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j + 1] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                     }
 
                     for (k = 0; i < currentPositionInOutputBuffer - surroundSoundDelay; i++, j += 2, k++)
                     {
                         thissample = ((left[i] + right[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                         thissample = ((right[i] + left[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j + 1] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                     }
 
                     for (l = 0; i < currentPositionInOutputBuffer; i++, j += 2, k++, l++)
                     {
                         thissample = ((left[i] + right[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                         bufferOfRightChannel[l] = right[i];
                         thissample = ((right[i] + left[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
+                        mixedOutputBuffer[j + 1] = thissample < lowClip
+                            ? lowClip
+                            : thissample > hiClip
+                                ? hiClip
+                                : thissample;
                         bufferOfLeftChannel[l] = left[i];
                     }
 
@@ -1337,7 +1365,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     {
         // Vzorky kanálů pro UI (osciloskop, VU); null, když nejsou zapnuté. Lokální kopie: UI je může vypnout.
         var channelSamples = this.channelSamples;
-        var channelSamplesMask = channelSamples is null ? 0 : channelSamples[0].Length - 1;
+        var channelSamplesMask = channelSamples is null
+            ? 0
+            : channelSamples[0].Length - 1;
         var channelSamplesStart = (int) (chunkStartFrame & channelSamplesMask);
 
         // Set up a mixing buffer and clear it,
@@ -1390,7 +1420,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // The axiom is that the instruments are sampled at a frequency of 22KHz.
             // One sample of the instrument can thus be repeated several times, or some
             // samples of the instrument can be completely omitted.
-            var deltapos = (int)(instrumentPlayingFrequencyInHz * (1 << FractionalBits) / WaveFormat.SampleRate);
+            var deltapos = (int) (instrumentPlayingFrequencyInHz * (1 << FractionalBits) / WaveFormat.SampleRate);
             if (deltapos == 0)
             {
                 continue;
@@ -1409,7 +1439,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             var trackVolumeTable = volumeTable[trackData[track].MixVolume];
             var mixPosition = 0;
 
-            var mixed = (track & 3) == 0 || (track & 3) == 3 ? leftChannelBuffer : rightChannelBuffer;
+            var mixed = (track & 3) == 0 || (track & 3) == 3
+                ? leftChannelBuffer
+                : rightChannelBuffer;
 
             // Remaining samples to mix
             var remainingSamplesToMix = samplesCount;

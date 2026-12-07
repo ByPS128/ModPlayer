@@ -78,7 +78,9 @@ internal sealed class PlayerView : View
         var player = session.Player;
         var snapshot = player.GetPlaybackSnapshot();
         var showInstruments = width >= RowNumberWidth + ChannelWidth * Math.Min(song.NumberOfTracks, 4) + RightRowNumberWidth + InstrumentsWidth + 1;
-        var channelsWidth = showInstruments ? width - InstrumentsWidth - 1 : width;
+        var channelsWidth = showInstruments
+            ? width - InstrumentsWidth - 1
+            : width;
         var visibleChannels = Math.Clamp((channelsWidth - RowNumberWidth - RightRowNumberWidth) / ChannelWidth, 1, song.NumberOfTracks);
         firstChannel = Math.Clamp(firstChannel, 0, song.NumberOfTracks - visibleChannels);
 
@@ -104,7 +106,9 @@ internal sealed class PlayerView : View
             DrawInstruments(song, snapshot, channelsWidth + 1, HeaderHeight + 1, height - 2 - HeaderHeight);
         }
 
-        Put(0, height - 1, DisplayText.Fit(EqualizerOpen ? EqualizerHelpText : HelpText, width), Palette.Help);
+        Put(0, height - 1, DisplayText.Fit(EqualizerOpen
+            ? EqualizerHelpText
+            : HelpText, width), Palette.Help);
         return true;
     }
 
@@ -165,7 +169,9 @@ internal sealed class PlayerView : View
                     EqualizerOpen = true;
                     break;
                 case 's':
-                    patternMode = patternMode == PatternViewMode.Sticky ? PatternViewMode.Classic : PatternViewMode.Sticky;
+                    patternMode = patternMode == PatternViewMode.Sticky
+                        ? PatternViewMode.Classic
+                        : PatternViewMode.Sticky;
                     break;
                 case 'n':
                     session.NextSong();
@@ -285,21 +291,33 @@ internal sealed class PlayerView : View
             var isOn = player.IsChannelOn(track);
 
             // Klávesa 1 až 9 přepíná viditelné kanály; po posunu stránky kanálů se proto ukáže, která patří kterému.
-            var label = firstChannel == 0 ? $"Ch {track + 1}" : $"{i + 1}=Ch {track + 1}";
-            label = isOn ? label : label + " off";
-            Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn ? Palette.Value : Palette.Dim);
+            var label = firstChannel == 0
+                ? $"Ch {track + 1}"
+                : $"{i + 1}=Ch {track + 1}";
+            label = isOn
+                ? label
+                : label + " off";
+            Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn
+                ? Palette.Value
+                : Palette.Dim);
 
             var meter = samples.AsSpan(0, MeterSamples);
             player.CopyChannelSamples(track, meter);
             var level = ChannelScope.PeakLevel(meter, fullScale);
-            Put(x, y + 1, MeterBar(level, PatternCellFormatter.CellWidth), level < 0.6 ? Palette.MeterLow : level < 0.85 ? Palette.MeterMid : Palette.MeterHigh);
+            Put(x, y + 1, MeterBar(level, PatternCellFormatter.CellWidth), level < 0.6
+                ? Palette.MeterLow
+                : level < 0.85
+                    ? Palette.MeterMid
+                    : Palette.MeterHigh);
 
             var scope = samples.AsSpan(0, ScopeSamples);
             player.CopyChannelSamples(track, scope);
             var lines = ChannelScope.Render(scope, PatternCellFormatter.CellWidth, ScopeHeight, fullScale);
             for (var line = 0; line < lines.Length; line++)
             {
-                Put(x, y + 2 + line, lines[line], isOn ? Palette.Scope : Palette.Dim);
+                Put(x, y + 2 + line, lines[line], isOn
+                    ? Palette.Scope
+                    : Palette.Dim);
             }
         }
 
@@ -334,8 +352,14 @@ internal sealed class PlayerView : View
 
             // Řádek 00 a cíl skoku v plynulém stylu mají červené číslo vlevo i vpravo (značka napojení jako v Open
             // Cubic Playeru).
-            var rowNumberColor = patternLine.IsJunction ? Palette.Junction : patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim;
-            var separatorColor = patternLine.IsCurrent ? Palette.CurrentRow : Palette.Dim;
+            var rowNumberColor = patternLine.IsJunction
+                ? Palette.Junction
+                : patternLine.IsCurrent
+                    ? Palette.CurrentRow
+                    : Palette.Dim;
+            var separatorColor = patternLine.IsCurrent
+                ? Palette.CurrentRow
+                : Palette.Dim;
             Put(0, y, $"{patternLine.Row:D2}", rowNumberColor);
             Put(2, y, " │", separatorColor);
             var notes = song.Patterns[patternLine.Pattern].Row[patternLine.Row].Note;
@@ -355,14 +379,22 @@ internal sealed class PlayerView : View
         var text = PatternCellFormatter.Format(note);
         if (isCurrent || isOn is false)
         {
-            Put(x, y, text, isCurrent ? Palette.CurrentRow : Palette.Dim);
+            Put(x, y, text, isCurrent
+                ? Palette.CurrentRow
+                : Palette.Dim);
             return;
         }
 
         // „C-2 01 C40“: nota, nástroj a efekt každý svou barvou, prázdné části tlumeně.
-        Put(x, y, text[..3], text.StartsWith(NoteNames.NoNote) ? Palette.Dim : Palette.Note);
-        Put(x + 4, y, text.Substring(4, 2), note.InstrumentNumber > 0 ? Palette.Instrument : Palette.Dim);
-        Put(x + 7, y, text.Substring(7, 3), text[7] == '.' ? Palette.Dim : Palette.Effect);
+        Put(x, y, text[..3], text.StartsWith(NoteNames.NoNote)
+            ? Palette.Dim
+            : Palette.Note);
+        Put(x + 4, y, text.Substring(4, 2), note.InstrumentNumber > 0
+            ? Palette.Instrument
+            : Palette.Dim);
+        Put(x + 7, y, text.Substring(7, 3), text[7] == '.'
+            ? Palette.Dim
+            : Palette.Effect);
     }
 
     private void DrawInstruments(Song song, PlaybackSnapshot? snapshot, int x, int top, int height)
@@ -375,7 +407,9 @@ internal sealed class PlayerView : View
         for (var number = 1; number < song.InstrumentsCount && number < height; number++)
         {
             var name = DisplayText.Clean(song.Instruments[number]?.Name);
-            Put(x, top + number, DisplayText.Fit($"{number:X2} {name}", InstrumentsWidth), playing.Contains(number) ? Palette.Selected : Palette.Label);
+            Put(x, top + number, DisplayText.Fit($"{number:X2} {name}", InstrumentsWidth), playing.Contains(number)
+                ? Palette.Selected
+                : Palette.Label);
         }
     }
 
@@ -388,18 +422,26 @@ internal sealed class PlayerView : View
         {
             var gain = player.GetEqualizerGain(band);
             var frequency = player.GetEqualizerBandFrequency(band);
-            var frequencyText = frequency >= 1000 ? $"{frequency / 1000:0.0} kHz" : $"{frequency:0} Hz";
+            var frequencyText = frequency >= 1000
+                ? $"{frequency / 1000:0.0} kHz"
+                : $"{frequency:0} Hz";
             var steps = (int) Math.Round(gain / PlaybackSession.EqualizerMaxGain * barHalf);
             var bar = new char[barHalf * 2 + 1];
             for (var i = 0; i < bar.Length; i++)
             {
                 var offset = i - barHalf;
-                bar[i] = offset == 0 ? '│' : (offset < 0 && offset >= steps) || (offset > 0 && offset <= steps) ? '■' : '·';
+                bar[i] = offset == 0
+                    ? '│'
+                    : (offset < 0 && offset >= steps) || (offset > 0 && offset <= steps)
+                        ? '■'
+                        : '·';
             }
 
             var selected = band == session.SelectedEqualizerBand;
             var line = $"{(selected ? "▶" : " ")} {frequencyText,9}  {new string(bar)}  {gain:+0.0;-0.0;0.0} dB";
-            Put(1, top + 2 + band, DisplayText.Fit(line, width - 2), selected ? Palette.Selected : Palette.Value);
+            Put(1, top + 2 + band, DisplayText.Fit(line, width - 2), selected
+                ? Palette.Selected
+                : Palette.Value);
         }
     }
 
@@ -421,7 +463,9 @@ internal sealed class PlayerView : View
 
     private static string OnOff(bool value)
     {
-        return value ? "on" : "off";
+        return value
+            ? "on"
+            : "off";
     }
 
     private void Put(int x, int y, string text, Attribute attribute)
@@ -434,6 +478,8 @@ internal sealed class PlayerView : View
 
         SetAttribute(attribute);
         Move(x, y);
-        AddStr(text.Length > width - x ? text[..(width - x)] : text);
+        AddStr(text.Length > width - x
+            ? text[..(width - x)]
+            : text);
     }
 }

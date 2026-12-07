@@ -7,19 +7,19 @@
 /// </summary>
 public record Instrument
 {
-        public string Name { get; set; }
+    public string Name { get; set; }
 
-        public int Length { get; set; }
+    public int Length { get; set; }
 
-        public int FineTune { get; set; }
+    public int FineTune { get; set; }
 
-        public int Volume { get; set; }
+    public int Volume { get; set; }
 
-        public int LoopStart { get; set; }
+    public int LoopStart { get; set; }
 
-        public int LoopLength { get; set; }
+    public int LoopLength { get; set; }
 
-        public int LoopEnd { get; set; }
+    public int LoopEnd { get; set; }
 
-        public byte[] Data { get; set; }
+    public byte[] Data { get; set; }
 }

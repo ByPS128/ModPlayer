@@ -129,16 +129,16 @@ public class Equalizer
             }
 
             // Uložíme nový výsledek zpět do bufferu
-            leftChannelBuffer[i] = (int)(leftSample * leftTotalGain);
-            rightChannelBuffer[i] = (int)(rightSample * rightTotalGain);
+            leftChannelBuffer[i] = (int) (leftSample * leftTotalGain);
+            rightChannelBuffer[i] = (int) (rightSample * rightTotalGain);
         }
 
         // Kompenzace hlasitosti (možno upravit podle celkového zesílení/zeslabení)
         var gainCompensation = CalculateGainCompensation();
         for (var i = 0; i < samplesCount; i++)
         {
-            leftChannelBuffer[i] = (int)(leftChannelBuffer[i] * gainCompensation);
-            rightChannelBuffer[i] = (int)(rightChannelBuffer[i] * gainCompensation);
+            leftChannelBuffer[i] = (int) (leftChannelBuffer[i] * gainCompensation);
+            rightChannelBuffer[i] = (int) (rightChannelBuffer[i] * gainCompensation);
         }
     }
 
@@ -162,6 +162,6 @@ public class Equalizer
             return (minFreq + maxFreq) / 2f;
         }
 
-        return minFreq * (float)Math.Pow(maxFreq / minFreq, (float)bandIndex / (numberOfBands - 1));
+        return minFreq * (float) Math.Pow(maxFreq / minFreq, (float) bandIndex / (numberOfBands - 1));
     }
 }

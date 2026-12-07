@@ -108,7 +108,9 @@ public sealed partial class ModPlay
             timeline = analyzer.firstVisitTimes;
             timelineSpeeds = analyzer.firstVisitSpeeds;
             timelineTempos = analyzer.firstVisitTempos;
-            SongDuration = analyzer.hasEnded ? ToTimeSpan(analyzer.songTime) : null;
+            SongDuration = analyzer.hasEnded
+                ? ToTimeSpan(analyzer.songTime)
+                : null;
         }
         catch (Exception)
         {
@@ -129,7 +131,9 @@ public sealed partial class ModPlay
     {
         return song with
         {
-            Instruments = song.Instruments.Select(instrument => instrument is null ? null! : instrument with { }).ToArray(),
+            Instruments = song.Instruments.Select(instrument => instrument is null
+                ? null!
+                : instrument with { }).ToArray(),
             Channels = song.Channels.Select(_ => new ChannelData()).ToArray()
         };
     }
@@ -173,13 +177,15 @@ public sealed partial class ModPlay
         NumberOfBands = numberOfBands;
         Equalizer = new Equalizer(WaveFormat.SampleRate, numberOfBands);
     }
-    
+
     /// <inheritdoc />
     public void PrepareToPlay(Song song, int playbackFrequencyInHz, int bitsPerSample, ChannelsVariation channelsKind, int volumeLevel)
     {
         this.song = song;
         this.channelsKind = channelsKind;
-        var numberOfChannels = channelsKind == ChannelsVariation.Mono ? 1 : 2;
+        var numberOfChannels = channelsKind == ChannelsVariation.Mono
+            ? 1
+            : 2;
 
         // Set up the kind of waveform data we want
         WaveFormat = WaveFormat.CreateCustomFormat(
@@ -231,7 +237,9 @@ public sealed partial class ModPlay
         Array.Fill(firstVisitTimes, double.NaN);
         firstVisitSpeeds = new int[firstVisitTimes.Length];
         firstVisitTempos = new int[firstVisitTimes.Length];
-        channelSamples = channelSamplesEnabled ? CreateChannelSamples() : null;
+        channelSamples = channelSamplesEnabled
+            ? CreateChannelSamples()
+            : null;
 
         if (analysisOnly is false)
         {
@@ -254,7 +262,9 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void WriteWaveData(Stream waveOut, int milliseconds)
     {
-        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
+        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8
+            ? 1
+            : 2) * WaveFormat.Channels;
         // Počet snímků = frekvence * ms / 1000; v long, protože už 44 100 * 120 000 se do int nevejde.
         var totalBytesNeeded = (long) WaveFormat.SampleRate * milliseconds / 1000 * bufferBytesPerPosition;
 
@@ -319,7 +329,9 @@ public sealed partial class ModPlay
         for (var i = 0; i < destination.Length; i++)
         {
             var frame = startFrame + i;
-            destination[i] = frame < 0 ? (short) 0 : samples[frame & mask];
+            destination[i] = frame < 0
+                ? (short) 0
+                : samples[frame & mask];
         }
 
         return true;
@@ -500,7 +512,11 @@ public sealed partial class ModPlay
 
     private int Clip(int value, int lowClip, int hiClip)
     {
-        return value < lowClip ? lowClip : value > hiClip ? hiClip : value;
+        return value < lowClip
+            ? lowClip
+            : value > hiClip
+                ? hiClip
+                : value;
     }
 
     private void Write8bitSamplesToBuffer(Span<int> local16BitBuffer, Span<byte> outputWaveBuffer)

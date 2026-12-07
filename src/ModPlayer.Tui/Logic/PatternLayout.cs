@@ -67,7 +67,9 @@ internal static class PatternLayout
             for (var offset = -linesAbove; offset <= linesBelow; offset++)
             {
                 var classicRow = row + offset;
-                positions[linesAbove + offset] = classicRow >= 0 && classicRow < song.RowsPerPattern ? (order, classicRow) : null;
+                positions[linesAbove + offset] = classicRow >= 0 && classicRow < song.RowsPerPattern
+                    ? (order, classicRow)
+                    : null;
             }
         }
         else
@@ -76,11 +78,17 @@ internal static class PatternLayout
             for (var line = 0; line < linesAbove; line++)
             {
                 var index = history.Count - (linesAbove - line);
-                positions[line] = index >= 0 ? (history[index].Order, history[index].Row) : null;
+                positions[line] = index >= 0
+                    ? (history[index].Order, history[index].Row)
+                    : null;
             }
 
-            var loops = snapshot is null ? new LoopState(song.NumberOfTracks) : new LoopState(snapshot.Channels);
-            var next = snapshot is null ? NextPosition(song, order, row, loops) : (snapshot.NextOrder, snapshot.NextRow);
+            var loops = snapshot is null
+                ? new LoopState(song.NumberOfTracks)
+                : new LoopState(snapshot.Channels);
+            var next = snapshot is null
+                ? NextPosition(song, order, row, loops)
+                : (snapshot.NextOrder, snapshot.NextRow);
             for (var line = linesAbove + 1; line < positions.Length; line++)
             {
                 positions[line] = next;
@@ -139,7 +147,9 @@ internal static class PatternLayout
                     break;
                 case 0x0D:
                     var target = note.EffectParameterX * 10 + note.EffectParameterY;
-                    breakRow = target < song.RowsPerPattern ? target : 0;
+                    breakRow = target < song.RowsPerPattern
+                        ? target
+                        : 0;
                     break;
                 case 0x0E when note.EffectParameterX == 0x0E && note.EffectParameterY > 0:
                     patternDelay = true;
@@ -168,7 +178,9 @@ internal static class PatternLayout
         }
 
         var nextRow = breakRow ?? 0;
-        return patternDelay ? Advance(song, nextOrder, nextRow) : (nextOrder, nextRow);
+        return patternDelay
+            ? Advance(song, nextOrder, nextRow)
+            : (nextOrder, nextRow);
     }
 
     /// <summary>
@@ -214,6 +226,8 @@ internal static class PatternLayout
             return (order, row + 1);
         }
 
-        return (order + 1 < song.Length ? order + 1 : 0, 0);
+        return (order + 1 < song.Length
+            ? order + 1
+            : 0, 0);
     }
 }

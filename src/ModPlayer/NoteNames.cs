@@ -29,7 +29,9 @@ public static class NoteNames
             return NoNote;
         }
 
-        return NamesByPeriod.TryGetValue(period, out var name) ? name : NearestName(period);
+        return NamesByPeriod.TryGetValue(period, out var name)
+            ? name
+            : NearestName(period);
     }
 
     /// <summary>
@@ -78,7 +80,9 @@ public static class NoteNames
     private static string NameOfNote(int noteInBlock)
     {
         var octave = noteInBlock / 12 - 1;
-        var octaveText = octave < 0 ? "-" : octave.ToString();
+        var octaveText = octave < 0
+            ? "-"
+            : octave.ToString();
         return NamesInOctave[noteInBlock % 12] + octaveText;
     }
 }

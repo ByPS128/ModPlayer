@@ -10,28 +10,28 @@ public record TrackData
     /// <summary>
     ///     The current instrument being played (0 for none)
     /// </summary>
-    public int InstrumentNumber{ get; set; } 
+    public int InstrumentNumber { get; set; }
 
     /// <summary>
     ///     The current playback position in the instrument, stored in fixed-point format
     /// </summary>
-    public int InInstrumentPosition{ get; set; } 
+    public int InInstrumentPosition { get; set; }
 
     /// <summary>
     ///     Which note to play, stored as an index into the PeriodTable array
     /// </summary>
-    public int PeriodIndex{ get; set; }  
+    public int PeriodIndex { get; set; }
 
     /// <summary>
     ///     The period number that period_index corresponds to (needed for various effects)
     /// </summary>
-    public int Period{ get; set; } 
+    public int Period { get; set; }
 
     /// <summary>
     ///     This is the actual frequency used to do the mixing. It's a combination of the value
     ///     calculated from the period member and an "adjustment" made by various effects.
     /// </summary>
-    public float FrequencyInHz{ get; set; } 
+    public float FrequencyInHz { get; set; }
 
     /// <summary>
     ///     Volume that this track is to be mixed at

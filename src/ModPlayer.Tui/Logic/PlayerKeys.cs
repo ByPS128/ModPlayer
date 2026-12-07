@@ -20,6 +20,8 @@ internal static class PlayerKeys
             index = CzechDigitRow.IndexOf(char.ToLowerInvariant(character));
         }
 
-        return index < 0 ? null : (index + 1) % 10;
+        return index < 0
+            ? null
+            : (index + 1) % 10;
     }
 }

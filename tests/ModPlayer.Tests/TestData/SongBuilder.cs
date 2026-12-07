@@ -54,7 +54,9 @@ internal sealed class SongBuilder
         if (period > 0)
         {
             note.Period = period;
-            note.PeriodIndex = SongConstants.PeriodsIndex.TryGetValue(period, out var periodIndex) ? periodIndex : -1;
+            note.PeriodIndex = SongConstants.PeriodsIndex.TryGetValue(period, out var periodIndex)
+                ? periodIndex
+                : -1;
         }
 
         note.InstrumentNumber = instrument;
@@ -113,7 +115,9 @@ internal sealed class SongBuilder
         var data = new byte[length];
         for (var i = 0; i < length; i++)
         {
-            data[i] = unchecked((byte) (i % wavePeriod < wavePeriod / 2 ? amplitude : (sbyte) -amplitude));
+            data[i] = unchecked((byte) (i % wavePeriod < wavePeriod / 2
+                ? amplitude
+                : (sbyte) -amplitude));
         }
 
         return data;

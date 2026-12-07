@@ -14,7 +14,9 @@ public sealed class PlaybackSessionTests
 
     public PlaybackSessionTests()
     {
-        session = new PlaybackSession(player, path => songs.TryGetValue(path, out var song) ? song : throw new NotSupportedException("The song format is not supported."));
+        session = new PlaybackSession(player, path => songs.TryGetValue(path, out var song)
+            ? song
+            : throw new NotSupportedException("The song format is not supported."));
         player.IsPlaying.Returns(true);
     }
 

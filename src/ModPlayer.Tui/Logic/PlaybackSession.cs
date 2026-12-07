@@ -43,7 +43,9 @@ internal sealed class PlaybackSession
     /// </summary>
     public int CurrentIndex { get; private set; } = -1;
 
-    public string? CurrentFile => CurrentIndex >= 0 ? playlist[CurrentIndex] : null;
+    public string? CurrentFile => CurrentIndex >= 0
+        ? playlist[CurrentIndex]
+        : null;
 
     public Song? CurrentSong { get; private set; }
 

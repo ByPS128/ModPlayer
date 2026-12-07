@@ -5,5 +5,5 @@
 /// </summary>
 public record Pattern
 {
-      public RowData[] Row { get; set; }
+    public RowData[] Row { get; set; }
 }

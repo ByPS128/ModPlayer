@@ -36,7 +36,9 @@ internal sealed class SongInfoView : View
         var line = 0;
         if (session.CurrentFile is { } playing)
         {
-            var state = session.Player.IsPaused ? "Paused" : "Playing";
+            var state = session.Player.IsPaused
+                ? "Paused"
+                : "Playing";
             Put(0, line++, $"{state}: {Path.GetFileName(playing)}", Palette.Title);
             line++;
         }
