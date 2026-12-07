@@ -25,7 +25,9 @@ public sealed class SongTools
             }
 
             var baseFileName = song.SourceFileName ?? StringNormalizationExtensions.Normalize(song.Name);
-            var instrumentFileName = Path.Combine(outputDirectory, Path.GetFileName(baseFileName) + $"-instrument{i:D2}.wav");
+            var instrumentFileName = Path.Combine(
+                outputDirectory,
+                Path.GetFileName(baseFileName) + $"-instrument{i:D2}.wav");
             using var waveOut = new WaveFileWriter(instrumentFileName, waveFormat);
             var instrumentRawData = new byte[song.Instruments[i].Length];
             for (var j = 0; j < song.Instruments[i].Length; j++)

@@ -4,7 +4,11 @@ namespace ModPlayer.Tui.Logic;
 ///     Položka výběru skladby: nadřazená složka, složka nebo soubor.
 /// </summary>
 /// <param name="IsSupported">Přehrávač soubor umí přehrát; u složek vždy true.</param>
-internal sealed record DirectoryEntry(string Path, string DisplayName, DirectoryEntryKind Kind, bool IsSupported = true);
+internal sealed record DirectoryEntry(
+    string Path,
+    string DisplayName,
+    DirectoryEntryKind Kind,
+    bool IsSupported = true);
 
 internal enum DirectoryEntryKind
 {
@@ -39,9 +43,14 @@ internal static class SongDirectory
         entries.AddRange(directory.EnumerateDirectories()
             .Where(IsVisible)
             .OrderBy(subdirectory => subdirectory.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(subdirectory => new DirectoryEntry(subdirectory.FullName, subdirectory.Name + System.IO.Path.DirectorySeparatorChar, DirectoryEntryKind.Directory)));
+            .Select(subdirectory => new DirectoryEntry(
+                subdirectory.FullName,
+                subdirectory.Name + System.IO.Path.DirectorySeparatorChar,
+                DirectoryEntryKind.Directory)));
 
-        foreach (var file in directory.EnumerateFiles().Where(IsVisible).OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var file in directory.EnumerateFiles().Where(IsVisible).OrderBy(
+                     file => file.Name,
+                     StringComparer.OrdinalIgnoreCase))
         {
             var supported = isSupported(file.FullName);
             var displayName = supported

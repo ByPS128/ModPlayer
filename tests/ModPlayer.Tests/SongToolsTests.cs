@@ -5,7 +5,10 @@ namespace ModPlayer.Tests;
 
 public sealed class SongToolsTests : IDisposable
 {
-    private readonly string rootDirectory = Path.Combine(Path.GetTempPath(), "ModPlayer.Tests", Guid.NewGuid().ToString("N"));
+    private readonly string rootDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "ModPlayer.Tests",
+        Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {

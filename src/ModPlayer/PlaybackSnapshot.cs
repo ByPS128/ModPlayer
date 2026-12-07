@@ -45,4 +45,10 @@ public readonly record struct PlayedRow(int Order, int Row);
 /// <param name="IsOn">Kanál je zapnutý (vypnutý se nemixuje).</param>
 /// <param name="LoopRow">Řádek, kam se vrací smyčka E6x na kanálu (nastavuje E60, výchozí 0).</param>
 /// <param name="LoopCount">Kolikrát se smyčka ještě vrátí; -1 = smyčka neběží.</param>
-public readonly record struct ChannelSnapshot(int InstrumentNumber, int Period, int Volume, bool IsOn, int LoopRow, int LoopCount);
+public readonly record struct ChannelSnapshot(
+    int InstrumentNumber,
+    int Period,
+    int Volume,
+    bool IsOn,
+    int LoopRow,
+    int LoopCount);

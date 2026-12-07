@@ -13,7 +13,10 @@ public sealed partial class ModPlay
     {
         if (newOrderNumber < 0 || newOrderNumber >= song.Length)
         {
-            throw new ArgumentOutOfRangeException(nameof(newOrderNumber), newOrderNumber, $"The order has to be from 0 to {song.Length - 1}.");
+            throw new ArgumentOutOfRangeException(
+                nameof(newOrderNumber),
+                newOrderNumber,
+                $"The order has to be from 0 to {song.Length - 1}.");
         }
 
         // Pozici čte a mění vlákno zvuku, skok proto provede ono samo na hranici ticku (ApplyPendingCommands).
@@ -99,7 +102,12 @@ public sealed partial class ModPlay
         try
         {
             var analyzer = new ModPlay(analysisOnly: true) { RepeatSong = false };
-            analyzer.PrepareToPlay(CopyForAnalysis(song), WaveFormat.SampleRate, WaveFormat.BitsPerSample, channelsKind, SongConstants.VolumeMax);
+            analyzer.PrepareToPlay(
+                CopyForAnalysis(song),
+                WaveFormat.SampleRate,
+                WaveFormat.BitsPerSample,
+                channelsKind,
+                SongConstants.VolumeMax);
             while (analyzer.hasEnded is false && analyzer.songTime < MaxAnalyzedSeconds)
             {
                 analyzer.ProcessTick(0);
@@ -131,9 +139,7 @@ public sealed partial class ModPlay
     {
         return song with
         {
-            Instruments = song.Instruments.Select(instrument => instrument is null
-                ? null!
-                : instrument with { }).ToArray(),
+            Instruments = song.Instruments.Select(instrument => instrument is null ? null! : instrument with { }).ToArray(),
             Channels = song.Channels.Select(_ => new ChannelData()).ToArray()
         };
     }
@@ -179,7 +185,12 @@ public sealed partial class ModPlay
     }
 
     /// <inheritdoc />
-    public void PrepareToPlay(Song song, int playbackFrequencyInHz, int bitsPerSample, ChannelsVariation channelsKind, int volumeLevel)
+    public void PrepareToPlay(
+        Song song,
+        int playbackFrequencyInHz,
+        int bitsPerSample,
+        ChannelsVariation channelsKind,
+        int volumeLevel)
     {
         this.song = song;
         this.channelsKind = channelsKind;
@@ -262,9 +273,7 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void WriteWaveData(Stream waveOut, int milliseconds)
     {
-        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8
-            ? 1
-            : 2) * WaveFormat.Channels;
+        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
         // Počet snímků = frekvence * ms / 1000; v long, protože už 44 100 * 120 000 se do int nevejde.
         var totalBytesNeeded = (long) WaveFormat.SampleRate * milliseconds / 1000 * bufferBytesPerPosition;
 

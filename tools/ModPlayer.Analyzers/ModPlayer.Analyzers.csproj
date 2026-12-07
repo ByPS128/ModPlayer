@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Analyzátory stylu, které vestavěná pravidla .NET nemají: rozpis podmíněného výrazu a zalamování seznamů
+         argumentů a parametrů. Build je spouští u všech projektů (Directory.Build.props), opravy jsou v projektu
+         ModPlayer.Analyzers.CodeFixes. -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsRoslynComponent>true</IsRoslynComponent>
+        <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+        <IsPackable>false</IsPackable>
+        <!-- RS2008 chce evidenci vydaných pravidel pro balíček na NuGetu; analyzátor se nevydává, žije jen v repu. -->
+        <NoWarn>$(NoWarn);RS2008</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Verze musí být nejvýš taková, jakou má Roslyn v SDK, v Rideru a v dotnet format, jinak se analyzátor
+             nenačte. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Opravy a testy používají společná pravidla rozložení (ConditionalLayout, ListLayout). -->
+        <InternalsVisibleTo Include="ModPlayer.Analyzers.CodeFixes" />
+        <InternalsVisibleTo Include="ModPlayer.Analyzers.Tests" />
+    </ItemGroup>
+
+</Project>

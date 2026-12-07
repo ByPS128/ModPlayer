@@ -56,7 +56,12 @@ internal static class PatternLayout
     ///     <paramref name="linesBelow" /> pod ním. Null je prázdný řádek (mimo pattern v klasickém stylu, před
     ///     začátkem historie v plynulém). Bez snímku se kreslí začátek skladby.
     /// </summary>
-    public static IReadOnlyList<PatternLine?> Build(Song song, PlaybackSnapshot? snapshot, int linesAbove, int linesBelow, PatternViewMode mode)
+    public static IReadOnlyList<PatternLine?> Build(
+        Song song,
+        PlaybackSnapshot? snapshot,
+        int linesAbove,
+        int linesBelow,
+        PatternViewMode mode)
     {
         var order = snapshot?.Order ?? 0;
         var row = snapshot?.Row ?? 0;
@@ -110,7 +115,12 @@ internal static class PatternLayout
                                && positions[line - 1] is { } above
                                && (above.Order != position.Order || above.Row + 1 != position.Row);
             var isJunction = mode == PatternViewMode.Sticky && (position.Row == 0 || isJumpTarget);
-            lines[line] = new PatternLine(position.Order, song.Orders[position.Order], position.Row, line == linesAbove, isJunction);
+            lines[line] = new PatternLine(
+                position.Order,
+                song.Orders[position.Order],
+                position.Row,
+                line == linesAbove,
+                isJunction);
         }
 
         return lines;
@@ -226,8 +236,6 @@ internal static class PatternLayout
             return (order, row + 1);
         }
 
-        return (order + 1 < song.Length
-            ? order + 1
-            : 0, 0);
+        return (order + 1 < song.Length ? order + 1 : 0, 0);
     }
 }

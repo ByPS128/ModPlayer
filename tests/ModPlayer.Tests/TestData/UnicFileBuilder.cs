@@ -24,9 +24,7 @@ internal static class UnicFileBuilder
             file.AddRange(AmigaWord(0)); // finetune
             file.AddRange(AmigaWord(length / 2));
             file.Add(0); // nepoužitý bajt
-            file.Add(instrument == 1
-                ? instrumentVolume
-                : (byte) 0);
+            file.Add(instrument == 1 ? instrumentVolume : (byte) 0);
             file.AddRange(AmigaWord(0)); // začátek smyčky
             file.AddRange(AmigaWord(1)); // délka smyčky 1 slovo = bez smyčky
         }

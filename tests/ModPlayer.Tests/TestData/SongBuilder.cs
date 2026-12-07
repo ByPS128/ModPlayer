@@ -48,7 +48,14 @@ internal sealed class SongBuilder
     /// <summary>
     ///     Zapíše notu nebo efekt. Perioda 0 znamená „bez noty“, nástroj 0 „bez změny nástroje“.
     /// </summary>
-    public SongBuilder WithNote(int row, int track, int period = 0, int instrument = 0, int effect = 0, int parameter = 0, int pattern = 0)
+    public SongBuilder WithNote(
+        int row,
+        int track,
+        int period = 0,
+        int instrument = 0,
+        int effect = 0,
+        int parameter = 0,
+        int pattern = 0)
     {
         var note = GetPattern(pattern).Row[row].Note[track];
         if (period > 0)
@@ -115,9 +122,7 @@ internal sealed class SongBuilder
         var data = new byte[length];
         for (var i = 0; i < length; i++)
         {
-            data[i] = unchecked((byte) (i % wavePeriod < wavePeriod / 2
-                ? amplitude
-                : (sbyte) -amplitude));
+            data[i] = unchecked((byte) (i % wavePeriod < wavePeriod / 2 ? amplitude : (sbyte) -amplitude));
         }
 
         return data;

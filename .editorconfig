@@ -9,6 +9,9 @@ tab_width = 4
 end_of_line = crlf
 insert_final_newline = true
 
+# Limit délky řádku pro pravidlo MP0003 vlastního analyzátoru; stejný klíč čte i formátovač Rideru.
+max_line_length = 120
+
 dotnet_sort_system_directives_first = true
 
 # Avoid "this." and "Me." if not necessary
@@ -108,12 +111,23 @@ dotnet_diagnostic.IDE1006.severity = error
 # CS8981: The type name 'typename' only contains lower-cased ascii characters.
 dotnet_diagnostic.CS8981.severity = none
 
+# Vlastní analyzátor stylu (tools/ModPlayer.Analyzers), opravy nabízí Rider a dotnet format analyzers:
+# MP0001 podmíněný výraz jako celá hodnota přiřazení, inicializace, return nebo členu za => je na 3 řádcích,
+# MP0002 podmíněný výraz uvnitř jiného výrazu (argument, závorky, n-tice, lambda) je na jednom řádku,
+# MP0003 seznam argumentů nebo parametrů, který se nevejde do max_line_length nebo je zalomený jen zčásti, má každou
+# položku na vlastním řádku.
+dotnet_diagnostic.MP0001.severity = error
+dotnet_diagnostic.MP0002.severity = error
+dotnet_diagnostic.MP0003.severity = error
+
 # Formátování v Rideru (ReSharper) a v jb cleanupcode. Build tyto volby nehlídá, uplatní je přeformátování kódu.
-# Podmíněný výraz "a ? b : c" se rozepíše na 3 řádky, vnořený po úrovních. Ostatní volby drží dnešní styl (mezera
-# za přetypováním, atribut na vlastním řádku, dlouhé řádky se nezalamují, zarovnání mezerami zůstává), aby
-# přeformátování neměnilo nic dalšího.
-resharper_csharp_wrap_ternary_expr_style = chop_always
-resharper_csharp_nested_ternary_style = expanded
+# Kde je podmíněný výraz na 3 řádcích a kde na jednom, hlídá analyzátor (MP0001, MP0002); formátovač rozepsaný výraz
+# jen srovná (chop_if_long: rozepsaný zůstane rozepsaný, vnořený po úrovních) a jednořádkový nechá. Ostatní volby
+# drží dnešní styl (mezera za přetypováním, atribut na vlastním řádku, dlouhé řádky se nezalamují, zarovnání
+# mezerami zůstává), aby přeformátování neměnilo nic dalšího.
+resharper_csharp_wrap_ternary_expr_style = chop_if_long
+resharper_csharp_nested_ternary_style = autodetect
+resharper_csharp_indent_raw_literal_string = do_not_change
 resharper_csharp_wrap_before_ternary_opsigns = true
 csharp_space_after_cast = true
 resharper_csharp_extra_spaces = leave_all

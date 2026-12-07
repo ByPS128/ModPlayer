@@ -16,9 +16,7 @@ internal static class DisplayText
             return string.Empty;
         }
 
-        return new string(text.Select(character => char.IsControl(character)
-            ? ' '
-            : character).ToArray()).Trim();
+        return new string(text.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
     }
 
     /// <summary>

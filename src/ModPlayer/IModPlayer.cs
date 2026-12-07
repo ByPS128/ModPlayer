@@ -62,7 +62,12 @@ public interface IModPlayer
     /// <param name="volume"></param>
     void SetMasterVolume(int volume);
 
-    void PrepareToPlay(Song song, int playbackFrequencyInHz, int bitsPerSample, ChannelsVariation channelsKind, int volumeLevel);
+    void PrepareToPlay(
+        Song song,
+        int playbackFrequencyInHz,
+        int bitsPerSample,
+        ChannelsVariation channelsKind,
+        int volumeLevel);
 
     void WriteWaveData(Stream waveOut, int milliseconds);
 

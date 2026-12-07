@@ -32,3 +32,8 @@ Code style is enforced by the build (.editorconfig with EnforceCodeStyleInBuild)
 * Fields have no underscore prefix: camelCase, constants and static readonly fields PascalCase.
 * Every block has braces, a block is followed by a blank line, local variables use var.
 * Conditional expressions are formatted on three lines by the Rider (ReSharper) formatter settings in .editorconfig.
+
+Own style analyzers (tools/ModPlayer.Analyzers) are part of the build, with code fixes for Rider and dotnet format.
+* MP0001: a conditional expression that is the whole value of an assignment, an initializer, a return or an expression-bodied member is on three lines.
+* MP0002: a conditional expression inside another expression (an argument, parentheses, a tuple, a lambda) is on one line.
+* MP0003: an argument or parameter list that does not fit on a line of 120 characters, or is wrapped only partly, has every item on its own line.

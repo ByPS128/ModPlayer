@@ -19,9 +19,16 @@ NAudio. Účel, historie a reference pro ladění efektů: `README.md`.
   pole camelCase bez podtržítka (konstanty a statická readonly pole PascalCase), složené závorky u každého bloku,
   prázdný řádek za blokem, `var`. Porušení opraví `dotnet format style`. Zbytečné `this.` build nehlídá (Roslyn
   pravidlo IDE0003 při buildu nespouští), hlásí ho Rider a `dotnet format style --verify-no-changes`.
-- **Formátování** (podmíněný výraz `?:` vždy na 3 řádky, odsazení, mezery) dělá formátovač Rideru (ReSharper) podle
-  `.editorconfig`, build ho nehlídá. Mimo Rider stejně přeformátuje `jb cleanupcode` (příkaz níže). Obrázky
-  zarovnané v komentářích patří mezi `// @formatter:off` a `// @formatter:on`, jinak je formátovač posune.
+- **Vlastní analyzátor stylu** (`tools/ModPlayer.Analyzers`) hlídá v buildu, co vestavěná pravidla neumí. MP0001:
+  podmíněný výraz `?:`, který je celou hodnotou přiřazení, inicializace, `return` nebo členu za `=>`, je na 3 řádcích
+  (vnořený po úrovních). MP0002: `?:` uvnitř jiného výrazu (argument, závorky, n-tice, lambda) je na jednom řádku.
+  MP0003: seznam argumentů nebo parametrů, který se nevejde do `max_line_length` (120) nebo je zalomený jen zčásti,
+  má každou položku na vlastním řádku; výjimky (seznam uprostřed výrazu nebo řetězu volání) popisuje
+  `ListLayout.Violates`. Opravy nabízí Rider a hromadně je použije `dotnet format analyzers` (příkaz níže).
+- **Formátování** (odsazení, mezery) dělá formátovač Rideru (ReSharper) podle `.editorconfig`, build ho nehlídá. Mimo
+  Rider stejně přeformátuje `jb cleanupcode` (příkaz níže). Podmíněný výraz formátovač nerozepisuje ani nespojuje, to
+  řídí analyzátor. Obrázky zarovnané v komentářích patří mezi `// @formatter:off` a `// @formatter:on`, jinak je
+  formátovač posune.
 - **Výkon:** ladění výkonu a optimalizace rutin se měří BenchmarkDotNet v samostatných projektech ve složce
   `tests-benchmarks/`; výsledky před změnou a po ní patří do ADR.
 - **ADR:** dodané změny a rozhodnutí se zapisují do `docs/ADR/`, pravidla jsou v `docs/ADR/README.md`.
@@ -37,11 +44,16 @@ NAudio. Účel, historie a reference pro ladění efektů: `README.md`.
 dotnet build src/ModPlayer.sln
 dotnet test tests/ModPlayer.Tests/ModPlayer.Tests.csproj
 dotnet test tests/ModPlayer.Tui.Tests/ModPlayer.Tui.Tests.csproj
+dotnet test tests/ModPlayer.Analyzers.Tests/ModPlayer.Analyzers.Tests.csproj
 dotnet run --project src/ModPlayer.Tui -- [skladba nebo složka]
 dotnet run -c Release --project tests-benchmarks/ModPlayer.Benchmarks -- --filter "*"
 dotnet format style src/ModPlayer.sln
+dotnet format analyzers src/ModPlayer.sln --diagnostics MP0001 MP0002 MP0003 --severity error
 jb cleanupcode src/ModPlayer.sln --profile="Built-in: Reformat Code" --include="**/*.cs"
 ```
+
+`dotnet format analyzers` potřebuje sestavený analyzátor (napřed `dotnet build`). Analyzátor ani jeho testy samy sebe
+nekontrolují (projekty `ModPlayer.Analyzers*` vynechává `Directory.Build.props`), jejich kód drž v pravidlech ručně.
 
 `jb` jsou ReSharper Command Line Tools (zdarma, `dotnet tool install -g JetBrains.ReSharper.GlobalTools`). Bez
 `--include` formátovač zpracuje i `Directory.Build.props` a umaže v něm konec posledního řádku.
@@ -58,4 +70,8 @@ jb cleanupcode src/ModPlayer.sln --profile="Built-in: Reformat Code" --include="
   obsluhuje `PlayerHarness`. Testy vidí interní členy přes `InternalsVisibleTo` v `ModPlayer.csproj`.
 - `tests/ModPlayer.Tui.Tests/` unit testy logiky UI (`PlaybackSession` s NSubstitute za `IModPlayer`).
 - `tests-benchmarks/ModPlayer.Benchmarks/` benchmarky BenchmarkDotNet.
+- `tools/ModPlayer.Analyzers/` analyzátory stylu MP0001 až MP0003 (netstandard2.0, Microsoft.CodeAnalysis 4.8,
+  starší než Roslyn v SDK a Rideru), `tools/ModPlayer.Analyzers.CodeFixes/` jejich opravy (zvlášť, protože potřebují
+  Workspaces, které překladač nemá). Testy v `tests/ModPlayer.Analyzers.Tests/` překládají zdrojáky v paměti
+  (`AnalyzerHarness`).
 - Klávesy UI musí fungovat i na české klávesnici: číslice i znaky `+ěščřžýáí`, bez Y a Z a bez znaků přes AltGr.

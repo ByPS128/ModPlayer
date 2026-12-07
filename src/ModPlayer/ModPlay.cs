@@ -263,9 +263,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         // Calculate the number of samples per tick
         var outputBufferSize = count - offset;
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
-        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8
-            ? 1
-            : 2) * WaveFormat.Channels;
+        var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
         var samplesCount = outputBufferSize / bufferBytesPerPosition;
         var samplesBufferSize = samplesCount;
 
@@ -326,7 +324,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             samplesToMix -= currentTickSamplesToMixCount;
 
             // Now mix instruments samples into the right places in the buffers!
-            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount, outputFrames + currentPositionInOutputBuffer);
+            MixTickChunk(
+                left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount),
+                right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount),
+                currentTickSamplesToMixCount,
+                outputFrames + currentPositionInOutputBuffer);
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
@@ -438,7 +440,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             if (WaveFormat.BitsPerSample == 8)
             {
                 // Délka výstupu v bajtech = snímky * kanály; samotný počet snímků by u sterea nestačil.
-                Write8bitSamplesToBuffer(mixedOutputBuffer, buffer.AsSpan(offset, (samplesCount - samplesToMix) * bufferBytesPerPosition));
+                Write8bitSamplesToBuffer(
+                    mixedOutputBuffer,
+                    buffer.AsSpan(offset, (samplesCount - samplesToMix) * bufferBytesPerPosition));
             }
             else
             {
@@ -1242,7 +1246,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
         // Jako v ProTrackeru: odchylka |sinus| * hloubka / 64 se přičte k hlasitosti nástroje, v záporné půlvlně odečte.
         var volumeAdjustment = Math.Sign(sine) * ((Math.Abs(sine) * trackData[track].TremoloDepth) >> 6);
-        trackData[track].MixVolume = Clip(trackData[track].Volume + volumeAdjustment, SongConstants.VolumeMin, SongConstants.VolumeMax);
+        trackData[track].MixVolume = Clip(
+            trackData[track].Volume + volumeAdjustment,
+            SongConstants.VolumeMin,
+            SongConstants.VolumeMax);
         trackData[track].SinePosition += trackData[track].TremoloSpeed;
     }
 
@@ -1346,7 +1353,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        trackData[track].Volume = Clip(trackData[track].Volume + amount + amount, SongConstants.VolumeMin, SongConstants.VolumeMax);
+        trackData[track].Volume = Clip(
+            trackData[track].Volume + amount + amount,
+            SongConstants.VolumeMin,
+            SongConstants.VolumeMax);
     }
 
     private void SlideVolume(int track)
@@ -1361,7 +1371,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     }
 
     /// <param name="chunkStartFrame">Pozice úseku ve výstupu (snímky od PrepareToPlay), kam se ukládají vzorky kanálů.</param>
-    private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount, long chunkStartFrame)
+    private void MixTickChunk(
+        Span<int> leftChannelBuffer,
+        Span<int> rightChannelBuffer,
+        int samplesCount,
+        long chunkStartFrame)
     {
         // Vzorky kanálů pro UI (osciloskop, VU); null, když nejsou zapnuté. Lokální kopie: UI je může vypnout.
         var channelSamples = this.channelSamples;
@@ -1460,7 +1474,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         inInstrumentPosition = instrumentLoopStart;
                     }
 
-                    cycleSamplesToMix = Math.Min(remainingSamplesToMix, (instrumentLoopEnd - inInstrumentPosition - 1) / deltapos + 1);
+                    cycleSamplesToMix = Math.Min(
+                        remainingSamplesToMix,
+                        (instrumentLoopEnd - inInstrumentPosition - 1) / deltapos + 1);
                     if (cycleSamplesToMix < 0)
                     {
                         cycleSamplesToMix = 0;
@@ -1479,7 +1495,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     }
                     else
                     {
-                        cycleSamplesToMix = Math.Min(samplesCount, (instrumentLength - inInstrumentPosition - 1) / deltapos + 1);
+                        cycleSamplesToMix = Math.Min(
+                            samplesCount,
+                            (instrumentLength - inInstrumentPosition - 1) / deltapos + 1);
                     }
 
                     remainingSamplesToMix = 0;

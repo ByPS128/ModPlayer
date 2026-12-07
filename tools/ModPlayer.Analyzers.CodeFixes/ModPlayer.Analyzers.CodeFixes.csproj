@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Opravy k analyzátorům stylu (ModPlayer.Analyzers), které nabízí Rider a umí je hromadně použít
+         dotnet format analyzers. Jsou ve vlastním projektu, protože potřebují Microsoft.CodeAnalysis.Workspaces,
+         a ten překladač při buildu nemá. -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsRoslynComponent>true</IsRoslynComponent>
+        <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Stejná verze jako Microsoft.CodeAnalysis.CSharp v ModPlayer.Analyzers. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ModPlayer.Analyzers\ModPlayer.Analyzers.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="ModPlayer.Analyzers.Tests" />
+    </ItemGroup>
+
+</Project>

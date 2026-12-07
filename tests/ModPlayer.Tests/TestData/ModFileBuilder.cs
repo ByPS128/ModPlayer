@@ -8,7 +8,13 @@ namespace ModPlayer.Tests.TestData;
 /// </summary>
 internal static class ModFileBuilder
 {
-    public static byte[] Create(string name = "test song", string mark = "M.K.", int numberOfTracks = 4, byte instrumentVolume = 64, int instrumentLength = 64, int period = 428)
+    public static byte[] Create(
+        string name = "test song",
+        string mark = "M.K.",
+        int numberOfTracks = 4,
+        byte instrumentVolume = 64,
+        int instrumentLength = 64,
+        int period = 428)
     {
         var file = new List<byte>();
         file.AddRange(FixedAscii(name, 20));
@@ -21,9 +27,7 @@ internal static class ModFileBuilder
             file.AddRange(FixedAscii($"instrument {instrument}", 22));
             file.AddRange(AmigaWord(length / 2));
             file.Add(0); // finetune
-            file.Add(instrument == 1
-                ? instrumentVolume
-                : (byte) 0);
+            file.Add(instrument == 1 ? instrumentVolume : (byte) 0);
             file.AddRange(AmigaWord(0)); // začátek smyčky
             file.AddRange(AmigaWord(1)); // délka smyčky 1 slovo = bez smyčky
         }
@@ -42,7 +46,13 @@ internal static class ModFileBuilder
         return file.ToArray();
     }
 
-    private static void WriteNote(byte[] pattern, int offset, int period, int instrument, int effect = 0, int parameter = 0)
+    private static void WriteNote(
+        byte[] pattern,
+        int offset,
+        int period,
+        int instrument,
+        int effect = 0,
+        int parameter = 0)
     {
         pattern[offset] = (byte) ((instrument & 0xF0) | (period >> 8));
         pattern[offset + 1] = (byte) (period & 0xFF);

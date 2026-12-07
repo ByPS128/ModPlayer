@@ -49,7 +49,10 @@ public sealed class RealSongsTests
     // řádků a časování (Dxx, Bxx, EEx, E6x, Fxx) před regresí: chyba ve skoku se projeví změnou délky.
     [Theory]
     [MemberData(nameof(ReferenceDurations))]
-    public void SongDuration_SupportedSong_MatchesReferencePlayer(string relativePath, double expectedSeconds, double toleranceSeconds)
+    public void SongDuration_SupportedSong_MatchesReferencePlayer(
+        string relativePath,
+        double expectedSeconds,
+        double toleranceSeconds)
     {
         var song = SongLoader.LoadFromFile(SongFiles.PathOf(relativePath));
         var player = new ModPlay();
@@ -118,7 +121,10 @@ public sealed class RealSongsTests
             .Concat(Directory.GetFiles(Path.Combine(mods, "TestFiles", "FastTracker")))
             .Concat(Directory.GetFiles(Path.Combine(mods, "TestFiles", "Vibrato"), "*.mod"))
             .Concat(Directory.GetFiles(Path.Combine(mods, "TestFiles", "LaxityTracker2"), "*.unic"))
-            .Concat(Directory.GetFiles(Path.Combine(mods, "TestFiles", "LaxityTracker1"), "*.lax", SearchOption.AllDirectories))
+            .Concat(Directory.GetFiles(
+                Path.Combine(mods, "TestFiles", "LaxityTracker1"),
+                "*.lax",
+                SearchOption.AllDirectories))
             .Select(path => new object[] { Path.GetRelativePath(mods, path) });
     }
 }

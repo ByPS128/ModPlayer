@@ -81,7 +81,10 @@ internal sealed class PlayerView : View
         var channelsWidth = showInstruments
             ? width - InstrumentsWidth - 1
             : width;
-        var visibleChannels = Math.Clamp((channelsWidth - RowNumberWidth - RightRowNumberWidth) / ChannelWidth, 1, song.NumberOfTracks);
+        var visibleChannels = Math.Clamp(
+            (channelsWidth - RowNumberWidth - RightRowNumberWidth) / ChannelWidth,
+            1,
+            song.NumberOfTracks);
         firstChannel = Math.Clamp(firstChannel, 0, song.NumberOfTracks - visibleChannels);
 
         DrawHeader(song, snapshot, width);
@@ -106,9 +109,11 @@ internal sealed class PlayerView : View
             DrawInstruments(song, snapshot, channelsWidth + 1, HeaderHeight + 1, height - 2 - HeaderHeight);
         }
 
-        Put(0, height - 1, DisplayText.Fit(EqualizerOpen
-            ? EqualizerHelpText
-            : HelpText, width), Palette.Help);
+        Put(
+            0,
+            height - 1,
+            DisplayText.Fit(EqualizerOpen ? EqualizerHelpText : HelpText, width),
+            Palette.Help);
         return true;
     }
 
@@ -244,7 +249,11 @@ internal sealed class PlayerView : View
         var fileName = Path.GetFileName(session.CurrentFile ?? string.Empty);
         var songNumber = $"song {session.CurrentIndex + 1}/{session.Playlist.Count}";
         Put(0, 0, DisplayText.Fit($" {fileName}", width), Palette.Title);
-        Put(fileName.Length + 3, 0, $"{DisplayText.Clean(song.Name)}   {song.SourceFormat} {DisplayText.Clean(song.Mark)}   {song.NumberOfTracks} channels", Palette.Value);
+        Put(
+            fileName.Length + 3,
+            0,
+            $"{DisplayText.Clean(song.Name)}   {song.SourceFormat} {DisplayText.Clean(song.Mark)}   {song.NumberOfTracks} channels",
+            Palette.Value);
         Put(Math.Max(0, width - songNumber.Length - 1), 0, songNumber, Palette.Label);
 
         var order = snapshot?.Order ?? 0;
@@ -297,27 +306,23 @@ internal sealed class PlayerView : View
             label = isOn
                 ? label
                 : label + " off";
-            Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn
-                ? Palette.Value
-                : Palette.Dim);
+            Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn ? Palette.Value : Palette.Dim);
 
             var meter = samples.AsSpan(0, MeterSamples);
             player.CopyChannelSamples(track, meter);
             var level = ChannelScope.PeakLevel(meter, fullScale);
-            Put(x, y + 1, MeterBar(level, PatternCellFormatter.CellWidth), level < 0.6
-                ? Palette.MeterLow
-                : level < 0.85
-                    ? Palette.MeterMid
-                    : Palette.MeterHigh);
+            Put(
+                x,
+                y + 1,
+                MeterBar(level, PatternCellFormatter.CellWidth),
+                level < 0.6 ? Palette.MeterLow : level < 0.85 ? Palette.MeterMid : Palette.MeterHigh);
 
             var scope = samples.AsSpan(0, ScopeSamples);
             player.CopyChannelSamples(track, scope);
             var lines = ChannelScope.Render(scope, PatternCellFormatter.CellWidth, ScopeHeight, fullScale);
             for (var line = 0; line < lines.Length; line++)
             {
-                Put(x, y + 2 + line, lines[line], isOn
-                    ? Palette.Scope
-                    : Palette.Dim);
+                Put(x, y + 2 + line, lines[line], isOn ? Palette.Scope : Palette.Dim);
             }
         }
 
@@ -366,7 +371,12 @@ internal sealed class PlayerView : View
             for (var i = 0; i < visibleChannels; i++)
             {
                 var track = firstChannel + i;
-                DrawCell(notes[track], RowNumberWidth + i * ChannelWidth, y, patternLine.IsCurrent, session.Player.IsChannelOn(track));
+                DrawCell(
+                    notes[track],
+                    RowNumberWidth + i * ChannelWidth,
+                    y,
+                    patternLine.IsCurrent,
+                    session.Player.IsChannelOn(track));
             }
 
             Put(rightX, y, "│ ", separatorColor);
@@ -379,22 +389,14 @@ internal sealed class PlayerView : View
         var text = PatternCellFormatter.Format(note);
         if (isCurrent || isOn is false)
         {
-            Put(x, y, text, isCurrent
-                ? Palette.CurrentRow
-                : Palette.Dim);
+            Put(x, y, text, isCurrent ? Palette.CurrentRow : Palette.Dim);
             return;
         }
 
         // „C-2 01 C40“: nota, nástroj a efekt každý svou barvou, prázdné části tlumeně.
-        Put(x, y, text[..3], text.StartsWith(NoteNames.NoNote)
-            ? Palette.Dim
-            : Palette.Note);
-        Put(x + 4, y, text.Substring(4, 2), note.InstrumentNumber > 0
-            ? Palette.Instrument
-            : Palette.Dim);
-        Put(x + 7, y, text.Substring(7, 3), text[7] == '.'
-            ? Palette.Dim
-            : Palette.Effect);
+        Put(x, y, text[..3], text.StartsWith(NoteNames.NoNote) ? Palette.Dim : Palette.Note);
+        Put(x + 4, y, text.Substring(4, 2), note.InstrumentNumber > 0 ? Palette.Instrument : Palette.Dim);
+        Put(x + 7, y, text.Substring(7, 3), text[7] == '.' ? Palette.Dim : Palette.Effect);
     }
 
     private void DrawInstruments(Song song, PlaybackSnapshot? snapshot, int x, int top, int height)
@@ -407,9 +409,11 @@ internal sealed class PlayerView : View
         for (var number = 1; number < song.InstrumentsCount && number < height; number++)
         {
             var name = DisplayText.Clean(song.Instruments[number]?.Name);
-            Put(x, top + number, DisplayText.Fit($"{number:X2} {name}", InstrumentsWidth), playing.Contains(number)
-                ? Palette.Selected
-                : Palette.Label);
+            Put(
+                x,
+                top + number,
+                DisplayText.Fit($"{number:X2} {name}", InstrumentsWidth),
+                playing.Contains(number) ? Palette.Selected : Palette.Label);
         }
     }
 
@@ -439,9 +443,7 @@ internal sealed class PlayerView : View
 
             var selected = band == session.SelectedEqualizerBand;
             var line = $"{(selected ? "▶" : " ")} {frequencyText,9}  {new string(bar)}  {gain:+0.0;-0.0;0.0} dB";
-            Put(1, top + 2 + band, DisplayText.Fit(line, width - 2), selected
-                ? Palette.Selected
-                : Palette.Value);
+            Put(1, top + 2 + band, DisplayText.Fit(line, width - 2), selected ? Palette.Selected : Palette.Value);
         }
     }
 
@@ -478,8 +480,6 @@ internal sealed class PlayerView : View
 
         SetAttribute(attribute);
         Move(x, y);
-        AddStr(text.Length > width - x
-            ? text[..(width - x)]
-            : text);
+        AddStr(text.Length > width - x ? text[..(width - x)] : text);
     }
 }

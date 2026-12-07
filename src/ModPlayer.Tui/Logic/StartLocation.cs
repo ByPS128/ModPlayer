@@ -27,8 +27,6 @@ internal sealed record StartLocation(string Directory, string? File)
         }
 
         var mods = Path.Combine(applicationDirectory, "Mods");
-        return new StartLocation(System.IO.Directory.Exists(mods)
-            ? mods
-            : currentDirectory, null);
+        return new StartLocation(System.IO.Directory.Exists(mods) ? mods : currentDirectory, null);
     }
 }

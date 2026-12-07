@@ -26,7 +26,10 @@ internal sealed class MainWindow : Window
         this.session = session;
         Title = "ModPlayer";
 
-        browser = new BrowserView(session, start.Directory, start.File) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
+        browser = new BrowserView(
+            session,
+            start.Directory,
+            start.File) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
         player = new PlayerView(session) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
         browser.SongChosen += OnSongChosen;
         Add(browser, player);
