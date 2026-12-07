@@ -16,6 +16,17 @@ dotnet_style_qualification_for_field = false:error
 dotnet_style_qualification_for_property = false:error
 dotnet_style_qualification_for_method = false:error
 dotnet_style_qualification_for_event = false:error
+# Build řídí jen závažnost z dotnet_diagnostic, přípona ":error" u volby platí jen v IDE. IDE0003 build nespouští
+# ani se závažností error, zbytečné "this." hlásí jen IDE a dotnet format style --verify-no-changes.
+dotnet_diagnostic.IDE0003.severity = error
+
+# Bloky: if, else, for, foreach, while, using a lock mají vždy složené závorky, i s jediným příkazem.
+csharp_prefer_braces = true:error
+dotnet_diagnostic.IDE0011.severity = error
+
+# Za koncem bloku je prázdný řádek, než začne další příkaz. IDE2003 je v Roslynu experimentální pravidlo.
+dotnet_style_allow_statement_immediately_after_block_experimental = false:error
+dotnet_diagnostic.IDE2003.severity = error
 
 # Pole tříd: camelCase bez podtržítka, konstanty a statická readonly pole PascalCase. Všechna tři pravidla mají
 # stejné přístupnosti, takže před obecným pravidlem pro pole rozhodnou modifikátory (const, static readonly).
@@ -79,10 +90,11 @@ dotnet_diagnostic.CS1591.severity = none
 # IDE0005: Using directive is unnecessary.
 dotnet_diagnostic.IDE0005.severity = suggestion
 
-# IDE0008: Use explicit type
-csharp_style_var_elsewhere = true:none
-csharp_style_var_for_built_in_types = true:suggestion
+# IDE0007: var místo explicitního typu všude, i u vestavěných typů.
+csharp_style_var_elsewhere = true:error
+csharp_style_var_for_built_in_types = true:error
 csharp_style_var_when_type_is_apparent = true:error
+dotnet_diagnostic.IDE0007.severity = error
 
 # IDE0058: Expression value is never used
 csharp_style_unused_value_expression_statement_preference = discard_variable:none

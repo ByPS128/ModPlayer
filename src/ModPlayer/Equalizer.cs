@@ -28,7 +28,7 @@ public class Equalizer
         gains = new float[numberOfBands];
 
         // Inicializace filtrů s neutrálním ziskem (0 dB)
-        for (int i = 0; i < numberOfBands; i++)
+        for (var i = 0; i < numberOfBands; i++)
         {
             SetBandFilters(i, 0f);
         }
@@ -75,7 +75,7 @@ public class Equalizer
     // Vlákno zvuku čte filtry souběžně: nový filtr se proto celý sestaví a teprve pak se vymění reference.
     private void SetBandFilters(int bandIndex, float gain)
     {
-        float frequency = GetFrequencyForBand(bandIndex, leftFilters.Length);
+        var frequency = GetFrequencyForBand(bandIndex, leftFilters.Length);
         leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
         rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
         gains[bandIndex] = gain;
@@ -112,17 +112,17 @@ public class Equalizer
             return;
         }
 
-        float leftTotalGain = 1.0f;
-        float rightTotalGain = 1.0f;
+        var leftTotalGain = 1.0f;
+        var rightTotalGain = 1.0f;
 
         // Projdeme všechny samply a aplikujeme filtry
-        for (int i = 0; i < samplesCount; i++)
+        for (var i = 0; i < samplesCount; i++)
         {
             float leftSample = leftChannelBuffer[i];
             float rightSample = rightChannelBuffer[i];
 
             // Aplikace filtrů na vzorky
-            for (int j = 0; j < leftFilters.Length; j++)
+            for (var j = 0; j < leftFilters.Length; j++)
             {
                 leftSample = leftFilters[j].Transform(leftSample);
                 rightSample = rightFilters[j].Transform(rightSample);
@@ -134,8 +134,8 @@ public class Equalizer
         }
 
         // Kompenzace hlasitosti (možno upravit podle celkového zesílení/zeslabení)
-        float gainCompensation = CalculateGainCompensation();
-        for (int i = 0; i < samplesCount; i++)
+        var gainCompensation = CalculateGainCompensation();
+        for (var i = 0; i < samplesCount; i++)
         {
             leftChannelBuffer[i] = (int)(leftChannelBuffer[i] * gainCompensation);
             rightChannelBuffer[i] = (int)(rightChannelBuffer[i] * gainCompensation);
@@ -154,8 +154,8 @@ public class Equalizer
     // Vypočítá frekvenci pro pásmo
     private float GetFrequencyForBand(int bandIndex, int numberOfBands)
     {
-        float minFreq = 20f; // Dolní frekvence
-        float maxFreq = 20000f; // Horní frekvence
+        var minFreq = 20f; // Dolní frekvence
+        var maxFreq = 20000f; // Horní frekvence
 
         if (numberOfBands <= 1)
         {

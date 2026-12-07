@@ -64,8 +64,10 @@ public static class SongLoader
             {
                 throw new EndOfStreamException("Could not read the stream to the end.");
             }
+
             bytesReadTotal += bytesRead;
         }
+
         return buffer;
     }
 

@@ -45,7 +45,7 @@ public record Song
         callback("Title", Name);
         callback("Mark", Mark);
         callback("Source", SourceFormat);
-        for (int i = 1; i < InstrumentsCount; i++)
+        for (var i = 1; i < InstrumentsCount; i++)
         {
             callback($"instrument {i:X2}", Instruments[i]?.Name);
         }
