@@ -112,11 +112,16 @@ internal sealed class BrowserView : View
         list.SetSource(new ObservableCollection<string>(entries.Select(entry => entry.DisplayName)));
         var selected = selectPath is null
             ? -1
-            : entries.ToList().FindIndex(entry => string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase));
+            : entries.ToList().FindIndex(entry => string.Equals(
+                entry.Path,
+                selectPath,
+                StringComparison.OrdinalIgnoreCase));
         if (selected < 0)
         {
             // Bez určené položky první hratelný soubor (ne „..“), ať jde rovnou hrát.
-            selected = Math.Max(0, entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
+            selected = Math.Max(
+                0,
+                entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
         }
 
         list.SelectedItem = entries.Count > 0

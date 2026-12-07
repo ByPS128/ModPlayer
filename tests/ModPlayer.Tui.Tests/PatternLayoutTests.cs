@@ -43,7 +43,11 @@ public sealed class PatternLayoutTests
     public void Sticky_Above_ShowsPlayedHistory()
     {
         var song = TestSongs.WithOrders(0, 1);
-        var snapshot = At(song, 1, 1, history: new[] { new PlayedRow(0, 62), new PlayedRow(0, 63), new PlayedRow(1, 0) });
+        var snapshot = At(
+            song,
+            1,
+            1,
+            history: new[] { new PlayedRow(0, 62), new PlayedRow(0, 63), new PlayedRow(1, 0) });
 
         var lines = PatternLayout.Build(song, snapshot, linesAbove: 3, linesBelow: 0, PatternViewMode.Sticky);
 
@@ -100,7 +104,12 @@ public sealed class PatternLayoutTests
     {
         var song = TestSongs.WithOrders(0, 1);
 
-        var lines = PatternLayout.Build(song, At(song, 0, 3, next: (0, 1)), linesAbove: 0, linesBelow: 2, PatternViewMode.Sticky);
+        var lines = PatternLayout.Build(
+            song,
+            At(song, 0, 3, next: (0, 1)),
+            linesAbove: 0,
+            linesBelow: 2,
+            PatternViewMode.Sticky);
 
         lines.Should().Equal(
             new PatternLine(0, 0, 3, true, false),
@@ -161,7 +170,12 @@ public sealed class PatternLayoutTests
     [Fact]
     public void NextPosition_PatternBreakOnLastRow_GoesToNextOrder()
     {
-        var song = TestSongs.WithOrders(0, 1, 2).WithEffect(pattern: 0, row: 63, track: 0, effect: 0x0D, parameter: 0x05);
+        var song = TestSongs.WithOrders(0, 1, 2).WithEffect(
+            pattern: 0,
+            row: 63,
+            track: 0,
+            effect: 0x0D,
+            parameter: 0x05);
 
         PatternLayout.NextPosition(song, 0, 63).Should().Be((1, 5));
     }
@@ -170,7 +184,12 @@ public sealed class PatternLayoutTests
     [Fact]
     public void NextPosition_PositionJump_GoesToRowZeroOfTargetOrder()
     {
-        var song = TestSongs.WithOrders(0, 1, 2).WithEffect(pattern: 0, row: 10, track: 0, effect: 0x0B, parameter: 0x02);
+        var song = TestSongs.WithOrders(0, 1, 2).WithEffect(
+            pattern: 0,
+            row: 10,
+            track: 0,
+            effect: 0x0B,
+            parameter: 0x02);
 
         PatternLayout.NextPosition(song, 0, 10).Should().Be((2, 0));
     }
@@ -208,14 +227,39 @@ public sealed class PatternLayoutTests
 
     // Snímek pro testy: hraná pozice, pozice, kterou přehrávač zahraje jako další (výchozí podle náhledu), historie
     // a stav smyček kanálů (začátek, zbývající opakování).
-    private static PlaybackSnapshot At(Song song, int order, int row, (int Order, int Row)? next = null, PlayedRow[]? history = null, (int Row, int Count)[]? loops = null)
+    private static PlaybackSnapshot At(
+        Song song,
+        int order,
+        int row,
+        (int Order, int Row)? next = null,
+        PlayedRow[]? history = null,
+        (int Row, int Count)[]? loops = null)
     {
         var (nextOrder, nextRow) = next ?? PatternLayout.NextPosition(song, order, row);
         var channels = Enumerable.Range(0, song.NumberOfTracks)
-            .Select(track => loops is not null && track < loops.Length
-                ? new ChannelSnapshot(0, 0, 0, true, loops[track].Row, loops[track].Count)
-                : new ChannelSnapshot(0, 0, 0, true, 0, -1))
+            .Select(track => Channel(loops, track))
             .ToArray();
-        return new PlaybackSnapshot(0, order, song.Orders[order], row, 0, 6, 125, TimeSpan.Zero, false, channels, nextOrder, nextRow, history ?? Array.Empty<PlayedRow>());
+        return new PlaybackSnapshot(
+            0,
+            order,
+            song.Orders[order],
+            row,
+            0,
+            6,
+            125,
+            TimeSpan.Zero,
+            false,
+            channels,
+            nextOrder,
+            nextRow,
+            history ?? Array.Empty<PlayedRow>());
+    }
+
+    // Kanál snímku se stavem smyčky ze zadání; kanál bez zadané smyčky ji nemá (-1).
+    private static ChannelSnapshot Channel((int Row, int Count)[]? loops, int track)
+    {
+        return loops is not null && track < loops.Length
+            ? new ChannelSnapshot(0, 0, 0, true, loops[track].Row, loops[track].Count)
+            : new ChannelSnapshot(0, 0, 0, true, 0, -1);
     }
 }

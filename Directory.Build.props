@@ -7,4 +7,20 @@
         <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     </PropertyGroup>
 
+    <!-- Vlastní analyzátory stylu (tools/ModPlayer.Analyzers, MP0001 až MP0003) a jejich opravy spouští build
+         u všech projektů. Analyzátory samotné a jejich testy je nedostávají: testy je referencují přímo a dvojí
+         reference na stejný projekt MSBuild nepodporuje. -->
+    <ItemGroup Condition="!$(MSBuildProjectName.StartsWith('ModPlayer.Analyzers'))">
+        <ProjectReference
+            Include="$(MSBuildThisFileDirectory)tools\ModPlayer.Analyzers\ModPlayer.Analyzers.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+            PrivateAssets="all" />
+        <ProjectReference
+            Include="$(MSBuildThisFileDirectory)tools\ModPlayer.Analyzers.CodeFixes\ModPlayer.Analyzers.CodeFixes.csproj"
+            OutputItemType="Analyzer"
+            ReferenceOutputAssembly="false"
+            PrivateAssets="all" />
+    </ItemGroup>
+
 </Project>

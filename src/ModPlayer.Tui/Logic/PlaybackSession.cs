@@ -197,7 +197,10 @@ internal sealed class PlaybackSession
             return;
         }
 
-        var gain = Math.Clamp(player.GetEqualizerGain(SelectedEqualizerBand) + delta, -EqualizerMaxGain, EqualizerMaxGain);
+        var gain = Math.Clamp(
+            player.GetEqualizerGain(SelectedEqualizerBand) + delta,
+            -EqualizerMaxGain,
+            EqualizerMaxGain);
         player.SetEqualizerGain(SelectedEqualizerBand, gain);
     }
 

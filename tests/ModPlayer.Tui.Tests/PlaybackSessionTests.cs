@@ -14,9 +14,9 @@ public sealed class PlaybackSessionTests
 
     public PlaybackSessionTests()
     {
-        session = new PlaybackSession(player, path => songs.TryGetValue(path, out var song)
-            ? song
-            : throw new NotSupportedException("The song format is not supported."));
+        session = new PlaybackSession(
+            player,
+            path => songs.TryGetValue(path, out var song) ? song : throw new NotSupportedException("The song format is not supported."));
         player.IsPlaying.Returns(true);
     }
 
@@ -246,6 +246,19 @@ public sealed class PlaybackSessionTests
 
     private static PlaybackSnapshot Snapshot(int order = 0, bool hasEnded = false)
     {
-        return new PlaybackSnapshot(0, order, 0, 0, 0, 6, 125, TimeSpan.Zero, hasEnded, Array.Empty<ChannelSnapshot>(), order, 1, Array.Empty<PlayedRow>());
+        return new PlaybackSnapshot(
+            0,
+            order,
+            0,
+            0,
+            0,
+            6,
+            125,
+            TimeSpan.Zero,
+            hasEnded,
+            Array.Empty<ChannelSnapshot>(),
+            order,
+            1,
+            Array.Empty<PlayedRow>());
     }
 }

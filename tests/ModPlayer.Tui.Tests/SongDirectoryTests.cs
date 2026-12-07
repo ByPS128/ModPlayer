@@ -23,7 +23,11 @@ public sealed class SongDirectoryTests : IDisposable
         var entries = SongDirectory.List(directory, _ => true);
 
         entries.Select(entry => entry.Kind).Should().Equal(
-            DirectoryEntryKind.Parent, DirectoryEntryKind.Directory, DirectoryEntryKind.Directory, DirectoryEntryKind.File, DirectoryEntryKind.File);
+            DirectoryEntryKind.Parent,
+            DirectoryEntryKind.Directory,
+            DirectoryEntryKind.Directory,
+            DirectoryEntryKind.File,
+            DirectoryEntryKind.File);
         entries.Skip(1).Select(entry => Path.GetFileName(entry.Path)).Should().Equal("alpha", "Zeta", "A.s3m", "b.mod");
     }
 

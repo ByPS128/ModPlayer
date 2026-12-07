@@ -26,13 +26,26 @@ internal sealed record SongInfo(
         {
             var song = loadSong(path);
             var analyzer = new ModPlay();
-            analyzer.PrepareToPlay(song, PlaybackSession.SampleRate, PlaybackSession.BitsPerSample, ChannelsVariation.Stereo, SongConstants.VolumeMax);
+            analyzer.PrepareToPlay(
+                song,
+                PlaybackSession.SampleRate,
+                PlaybackSession.BitsPerSample,
+                ChannelsVariation.Stereo,
+                SongConstants.VolumeMax);
             var instruments = Enumerable.Range(1, Math.Max(0, song.InstrumentsCount - 1))
                 .Select(number => $"{number:X2} {DisplayText.Clean(song.Instruments[number]?.Name)}")
                 .ToList();
 
-            return new SongInfo(fileName, DisplayText.Clean(song.Name), $"{song.SourceFormat} {DisplayText.Clean(song.Mark)}".Trim(),
-                song.NumberOfTracks, song.Length, song.PatternsCount, instruments, analyzer.SongDuration, null);
+            return new SongInfo(
+                fileName,
+                DisplayText.Clean(song.Name),
+                $"{song.SourceFormat} {DisplayText.Clean(song.Mark)}".Trim(),
+                song.NumberOfTracks,
+                song.Length,
+                song.PatternsCount,
+                instruments,
+                analyzer.SongDuration,
+                null);
         }
         catch (Exception exception)
         {

@@ -25,10 +25,16 @@ public sealed class JumpToOrderTests
     public void JumpToOrder_InTheMiddleOfTick_TakesEffectFromNextTick()
     {
         var player = PlayerHarness.Prepare(new SongBuilder().WithOrders(0, 1, 2).Build());
-        PlayerHarness.RenderFrames(player, PlayerHarness.FramesPerTickAt125Bpm / 2, PlayerHarness.FramesPerTickAt125Bpm / 2);
+        PlayerHarness.RenderFrames(
+            player,
+            PlayerHarness.FramesPerTickAt125Bpm / 2,
+            PlayerHarness.FramesPerTickAt125Bpm / 2);
 
         player.JumpToOrder(1);
-        PlayerHarness.RenderFrames(player, PlayerHarness.FramesPerTickAt125Bpm / 2, PlayerHarness.FramesPerTickAt125Bpm / 2);
+        PlayerHarness.RenderFrames(
+            player,
+            PlayerHarness.FramesPerTickAt125Bpm / 2,
+            PlayerHarness.FramesPerTickAt125Bpm / 2);
         player.LastPlayedOrder.Should().Be(0, "the current tick is finished first");
 
         PlayerHarness.RenderFrames(player, 1, 1);

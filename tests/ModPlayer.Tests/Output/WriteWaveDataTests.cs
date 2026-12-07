@@ -11,7 +11,12 @@ public sealed class WriteWaveDataTests
     [InlineData(44100, 16, ChannelsVariation.Stereo, 1000, 176400)]
     [InlineData(44100, 16, ChannelsVariation.Stereo, 120000, 21168000)]
     [InlineData(22050, 8, ChannelsVariation.Mono, 500, 11025)]
-    public void WriteWaveData_GivenLength_WritesExactlyThatDuration(int sampleRate, int bitsPerSample, ChannelsVariation channels, int milliseconds, long expectedBytes)
+    public void WriteWaveData_GivenLength_WritesExactlyThatDuration(
+        int sampleRate,
+        int bitsPerSample,
+        ChannelsVariation channels,
+        int milliseconds,
+        long expectedBytes)
     {
         var song = new SongBuilder()
             .WithInstrument(1, SongBuilder.SquareWave(512), loopLength: 512)

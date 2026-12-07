@@ -9,6 +9,9 @@ tab_width = 4
 end_of_line = crlf
 insert_final_newline = true
 
+# Limit délky řádku pro pravidlo MP0003 vlastního analyzátoru; stejný klíč čte i formátovač Rideru.
+max_line_length = 120
+
 dotnet_sort_system_directives_first = true
 
 # Avoid "this." and "Me." if not necessary
@@ -107,6 +110,15 @@ dotnet_diagnostic.IDE1006.severity = error
 
 # CS8981: The type name 'typename' only contains lower-cased ascii characters.
 dotnet_diagnostic.CS8981.severity = none
+
+# Vlastní analyzátor stylu (tools/ModPlayer.Analyzers), opravy nabízí Rider a dotnet format analyzers:
+# MP0001 podmíněný výraz jako celá hodnota přiřazení, inicializace, return nebo členu za => je na 3 řádcích,
+# MP0002 podmíněný výraz uvnitř jiného výrazu (argument, závorky, n-tice, lambda) je na jednom řádku,
+# MP0003 seznam argumentů nebo parametrů, který se nevejde do max_line_length nebo je zalomený jen zčásti, má každou
+# položku na vlastním řádku.
+dotnet_diagnostic.MP0001.severity = error
+dotnet_diagnostic.MP0002.severity = error
+dotnet_diagnostic.MP0003.severity = error
 
 # Formátování v Rideru (ReSharper) a v jb cleanupcode. Build tyto volby nehlídá, uplatní je přeformátování kódu.
 # Podmíněný výraz "a ? b : c" se rozepíše na 3 řádky, vnořený po úrovních. Ostatní volby drží dnešní styl (mezera

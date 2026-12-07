@@ -110,7 +110,13 @@ public sealed class PlaybackSnapshotTests
 
         var channels = player.GetPlaybackSnapshot()!.Channels;
         channels.Should().HaveCount(4);
-        channels[1].Should().Be(new ChannelSnapshot(InstrumentNumber: 1, Period: 428, Volume: 40, IsOn: true, LoopRow: 0, LoopCount: -1));
+        channels[1].Should().Be(new ChannelSnapshot(
+            InstrumentNumber: 1,
+            Period: 428,
+            Volume: 40,
+            IsOn: true,
+            LoopRow: 0,
+            LoopCount: -1));
         channels[0].InstrumentNumber.Should().Be(0);
         channels[2].IsOn.Should().BeFalse();
     }
@@ -158,7 +164,10 @@ public sealed class PlaybackSnapshotTests
 
         PlayerHarness.RenderTicks(player, 3 * 6 + 1);
 
-        player.GetPlaybackSnapshot()!.History.Should().Equal(new PlayedRow(0, 0), new PlayedRow(0, 1), new PlayedRow(0, 2));
+        player.GetPlaybackSnapshot()!.History.Should().Equal(
+            new PlayedRow(0, 0),
+            new PlayedRow(0, 1),
+            new PlayedRow(0, 2));
     }
 
     // Řádek opakovaný zpožděním patternu (EEx) je v historii jednou. Chrání před zdvojenými řádky nahoře.
