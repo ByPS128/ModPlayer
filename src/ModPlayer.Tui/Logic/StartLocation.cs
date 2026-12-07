@@ -21,10 +21,14 @@ internal sealed record StartLocation(string Directory, string? File)
                 return new StartLocation(Path.GetDirectoryName(path)!, path);
             }
 
-            return System.IO.Directory.Exists(path) ? new StartLocation(path, null) : null;
+            return System.IO.Directory.Exists(path)
+                ? new StartLocation(path, null)
+                : null;
         }
 
         var mods = Path.Combine(applicationDirectory, "Mods");
-        return new StartLocation(System.IO.Directory.Exists(mods) ? mods : currentDirectory, null);
+        return new StartLocation(System.IO.Directory.Exists(mods)
+            ? mods
+            : currentDirectory, null);
     }
 }

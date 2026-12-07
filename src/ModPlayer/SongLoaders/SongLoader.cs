@@ -7,7 +7,7 @@ public static class SongLoader
     // Loader skládá skladbu do své instance, proto se pro každé načtení vytváří nový. Sdílená instance by druhým
     // načtením přepsala skladbu vrácenou z prvního a souběžná načtení by si skladbu navzájem rozbila.
     // Pořadí je priorita: UnicLoader nemá v souboru značku formátu, proto je poslední.
-    private static readonly Func<ISongLoader>[] _loaderFactories =
+    private static readonly Func<ISongLoader>[] LoaderFactories =
     {
         () => new ModLoader(),
         () => new FastTrackerLoader(),
@@ -16,21 +16,21 @@ public static class SongLoader
         () => new UnicLoader()
     };
 
-     public static Song LoadFromFile(string songFileName)
-     {
-         using var stream = File.OpenRead(songFileName);
-         var song = LoadFromStream(stream);
-         song.SetSourceFileName(songFileName);
+    public static Song LoadFromFile(string songFileName)
+    {
+        using var stream = File.OpenRead(songFileName);
+        var song = LoadFromStream(stream);
+        song.SetSourceFileName(songFileName);
 
-         return song;
-     }
+        return song;
+    }
 
-     public static Song LoadFromStream(FileStream stream)
-     {
-         var modFileData = ReadStreamToByteArray(stream);
-         return LoadFromSpan(new Span<byte>(modFileData));
-     }
-    
+    public static Song LoadFromStream(FileStream stream)
+    {
+        var modFileData = ReadStreamToByteArray(stream);
+        return LoadFromSpan(new Span<byte>(modFileData));
+    }
+
     public static Song LoadFromSpan(Span<byte> songData)
     {
         return GetLoader(songData)
@@ -39,7 +39,7 @@ public static class SongLoader
 
     private static ISongLoader GetLoader(Span<byte> songData)
     {
-        foreach (var createLoader in _loaderFactories)
+        foreach (var createLoader in LoaderFactories)
         {
             var loader = createLoader();
             if (loader.CanHandle(songData))
@@ -64,10 +64,10 @@ public static class SongLoader
             {
                 throw new EndOfStreamException("Could not read the stream to the end.");
             }
+
             bytesReadTotal += bytesRead;
         }
+
         return buffer;
     }
-
 }
-

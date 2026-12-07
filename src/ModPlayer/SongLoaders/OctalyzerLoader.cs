@@ -22,15 +22,15 @@ public sealed class OctalyzerLoader : ModLoader
 
     protected override void SetupBasicProperties()
     {
-        _song.SourceFormat = "Octalyzer";
-        if (_song.Mark is not ("OKTA" or "CD81"))
+        song.SourceFormat = "Octalyzer";
+        if (song.Mark is not ("OKTA" or "CD81"))
         {
             return;
         }
 
-        _song.InstrumentsCount = 32;
-        _song.NumberOfTracks = 8;
-        _song.RowsPerPattern = 64;
-        _song.OrdersCount = 128;
+        song.InstrumentsCount = 32;
+        song.NumberOfTracks = 8;
+        song.RowsPerPattern = 64;
+        song.OrdersCount = 128;
     }
 }

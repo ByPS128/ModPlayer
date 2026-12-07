@@ -4,7 +4,7 @@ namespace ModPlayer.SongLoaders;
 
 public abstract class Loaderbase : ISongLoader
 {
-    protected  readonly Song _song;
+    protected  readonly Song song;
 
     public abstract bool CanHandle(Span<byte> songData);
 
@@ -12,7 +12,7 @@ public abstract class Loaderbase : ISongLoader
 
     public Loaderbase()
     {
-        _song = new Song();
+        song = new Song();
     }
 
     /// <summary>

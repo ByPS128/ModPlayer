@@ -57,8 +57,12 @@ internal static class ChannelScope
             var sample = samples[(int) ((long) x * samples.Length / dotColumns)];
             var normalized = Math.Clamp((double) sample / fullScale, -1.0, 1.0);
             var row = (int) Math.Round((1.0 - normalized) / 2.0 * (dotRows - 1));
-            var from = previousRow < 0 ? row : Math.Min(row, previousRow);
-            var to = previousRow < 0 ? row : Math.Max(row, previousRow);
+            var from = previousRow < 0
+                ? row
+                : Math.Min(row, previousRow);
+            var to = previousRow < 0
+                ? row
+                : Math.Max(row, previousRow);
             for (var y = from; y <= to; y++)
             {
                 cells[y / DotRowsPerCell, x / DotColumnsPerCell] |= DotBits[x % DotColumnsPerCell, y % DotRowsPerCell];

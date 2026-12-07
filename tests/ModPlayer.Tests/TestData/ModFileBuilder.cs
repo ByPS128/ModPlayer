@@ -15,11 +15,15 @@ internal static class ModFileBuilder
 
         for (var instrument = 1; instrument <= 31; instrument++)
         {
-            var length = instrument == 1 ? instrumentLength : 0;
+            var length = instrument == 1
+                ? instrumentLength
+                : 0;
             file.AddRange(FixedAscii($"instrument {instrument}", 22));
             file.AddRange(AmigaWord(length / 2));
             file.Add(0); // finetune
-            file.Add(instrument == 1 ? instrumentVolume : (byte) 0);
+            file.Add(instrument == 1
+                ? instrumentVolume
+                : (byte) 0);
             file.AddRange(AmigaWord(0)); // začátek smyčky
             file.AddRange(AmigaWord(1)); // délka smyčky 1 slovo = bez smyčky
         }

@@ -26,26 +26,26 @@ internal sealed class BrowserView : View
 {
     private const string HelpText = " Enter play or open   Backspace parent folder   Tab now playing   Esc quit";
 
-    private readonly PlaybackSession _session;
-    private readonly ListView _list;
-    private readonly SongInfoView _info;
-    private readonly Dictionary<string, SongInfo> _infoCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SongSupport _support = new(SongLoader.LoadFromFile);
-    private IReadOnlyList<DirectoryEntry> _entries = Array.Empty<DirectoryEntry>();
-    private string _directory;
+    private readonly PlaybackSession session;
+    private readonly ListView list;
+    private readonly SongInfoView info;
+    private readonly Dictionary<string, SongInfo> infoCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SongSupport support = new(SongLoader.LoadFromFile);
+    private IReadOnlyList<DirectoryEntry> entries = Array.Empty<DirectoryEntry>();
+    private string directory;
 
     public BrowserView(PlaybackSession session, string directory, string? selectFile)
     {
-        _session = session;
-        _directory = directory;
+        this.session = session;
+        this.directory = directory;
         CanFocus = true;
 
-        _list = new ListView { X = 0, Y = 0, Width = Dim.Percent(50), Height = Dim.Fill(1) };
-        _info = new SongInfoView(session) { X = Pos.Right(_list) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1) };
-        _list.ValueChanged += (_, _) => ShowSelectedInfo();
-        _list.Accepted += (_, _) => ActivateSelected();
-        _list.RowRender += OnRowRender;
-        Add(_list, _info);
+        list = new ListView { X = 0, Y = 0, Width = Dim.Percent(50), Height = Dim.Fill(1) };
+        info = new SongInfoView(session) { X = Pos.Right(list) + 1, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(1) };
+        list.ValueChanged += (_, _) => ShowSelectedInfo();
+        list.Accepted += (_, _) => ActivateSelected();
+        list.RowRender += OnRowRender;
+        Add(list, info);
 
         Open(directory, selectFile);
     }
@@ -55,7 +55,7 @@ internal sealed class BrowserView : View
     /// <summary>
     ///     Hratelné soubory aktuální složky v pořadí seznamu: z nich se po vybrané skladbě pokračuje.
     /// </summary>
-    public IReadOnlyList<string> Files => _entries
+    public IReadOnlyList<string> Files => entries
         .Where(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true })
         .Select(entry => entry.Path)
         .ToList();
@@ -70,8 +70,8 @@ internal sealed class BrowserView : View
 
     public void FocusList()
     {
-        _list.SetFocus();
-        _info.SetNeedsDraw();
+        list.SetFocus();
+        info.SetNeedsDraw();
     }
 
     protected override bool OnKeyDown(Key key)
@@ -98,48 +98,50 @@ internal sealed class BrowserView : View
     {
         try
         {
-            _entries = SongDirectory.List(directory, _support.IsSupported);
+            entries = SongDirectory.List(directory, support.IsSupported);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Nepřístupná složka (práva, odpojený disk): zůstane se v té předchozí.
-            _info.Show(null, $"Cannot open {directory}: {exception.Message}");
+            info.Show(null, $"Cannot open {directory}: {exception.Message}");
             return;
         }
 
-        _directory = directory;
+        this.directory = directory;
         Title = directory;
-        _list.SetSource(new ObservableCollection<string>(_entries.Select(entry => entry.DisplayName)));
+        list.SetSource(new ObservableCollection<string>(entries.Select(entry => entry.DisplayName)));
         var selected = selectPath is null
             ? -1
-            : _entries.ToList().FindIndex(entry => string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase));
+            : entries.ToList().FindIndex(entry => string.Equals(entry.Path, selectPath, StringComparison.OrdinalIgnoreCase));
         if (selected < 0)
         {
             // Bez určené položky první hratelný soubor (ne „..“), ať jde rovnou hrát.
-            selected = Math.Max(0, _entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
+            selected = Math.Max(0, entries.ToList().FindIndex(entry => entry is { Kind: DirectoryEntryKind.File, IsSupported: true }));
         }
 
-        _list.SelectedItem = _entries.Count > 0 ? selected : null;
+        list.SelectedItem = entries.Count > 0
+            ? selected
+            : null;
         ShowSelectedInfo();
     }
 
     private void OpenParent()
     {
-        var parent = Directory.GetParent(_directory);
+        var parent = Directory.GetParent(directory);
         if (parent is not null)
         {
-            Open(parent.FullName, _directory);
+            Open(parent.FullName, directory);
         }
     }
 
     private void ActivateSelected()
     {
-        if (_list.SelectedItem is not { } index || index < 0 || index >= _entries.Count)
+        if (list.SelectedItem is not { } index || index < 0 || index >= entries.Count)
         {
             return;
         }
 
-        var entry = _entries[index];
+        var entry = entries[index];
         switch (entry.Kind)
         {
             case DirectoryEntryKind.Parent:
@@ -165,30 +167,30 @@ internal sealed class BrowserView : View
     /// </summary>
     private void OnRowRender(object? sender, ListViewRowEventArgs e)
     {
-        if (e.Row < 0 || e.Row >= _entries.Count || _entries[e.Row].IsSupported || e.Row == _list.SelectedItem)
+        if (e.Row < 0 || e.Row >= entries.Count || entries[e.Row].IsSupported || e.Row == list.SelectedItem)
         {
             return;
         }
 
-        var normal = _list.GetAttributeForRole(VisualRole.Normal);
+        var normal = list.GetAttributeForRole(VisualRole.Normal);
         e.RowAttribute = new Attribute(new Color(ColorName16.DarkGray), normal.Background);
     }
 
     private void ShowSelectedInfo()
     {
-        if (_list.SelectedItem is not { } index || index < 0 || index >= _entries.Count || _entries[index].Kind != DirectoryEntryKind.File)
+        if (list.SelectedItem is not { } index || index < 0 || index >= entries.Count || entries[index].Kind != DirectoryEntryKind.File)
         {
-            _info.Show(null, null);
+            this.info.Show(null, null);
             return;
         }
 
-        var path = _entries[index].Path;
-        if (_infoCache.TryGetValue(path, out var info) is false)
+        var path = entries[index].Path;
+        if (infoCache.TryGetValue(path, out var info) is false)
         {
             info = SongInfo.Load(path, SongLoader.LoadFromFile);
-            _infoCache[path] = info;
+            infoCache[path] = info;
         }
 
-        _info.Show(info, null);
+        this.info.Show(info, null);
     }
 }

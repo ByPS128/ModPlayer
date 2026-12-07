@@ -19,31 +19,33 @@ internal sealed class PlaybackSession
     public const float EqualizerGainStep = 1f;
     public const float EqualizerMaxGain = 24f;
 
-    private readonly IModPlayer _player;
-    private readonly Func<string, Song> _loadSong;
-    private IReadOnlyList<string> _playlist = Array.Empty<string>();
-    private int _masterVolume = DefaultMasterVolume;
-    private int _stereoPan = DefaultStereoPan;
+    private readonly IModPlayer player;
+    private readonly Func<string, Song> loadSong;
+    private IReadOnlyList<string> playlist = Array.Empty<string>();
+    private int masterVolume = DefaultMasterVolume;
+    private int stereoPan = DefaultStereoPan;
 
     public PlaybackSession(IModPlayer player, Func<string, Song> loadSong)
     {
-        _player = player;
-        _loadSong = loadSong;
+        this.player = player;
+        this.loadSong = loadSong;
     }
 
-    public IModPlayer Player => _player;
+    public IModPlayer Player => player;
 
     /// <summary>
     ///     Skladby, mezi kterými se přepíná (N, P) a pokračuje po konci skladby.
     /// </summary>
-    public IReadOnlyList<string> Playlist => _playlist;
+    public IReadOnlyList<string> Playlist => playlist;
 
     /// <summary>
     ///     Index hrané skladby v <see cref="Playlist" />, -1 když nic nehraje.
     /// </summary>
     public int CurrentIndex { get; private set; } = -1;
 
-    public string? CurrentFile => CurrentIndex >= 0 ? _playlist[CurrentIndex] : null;
+    public string? CurrentFile => CurrentIndex >= 0
+        ? playlist[CurrentIndex]
+        : null;
 
     public Song? CurrentSong { get; private set; }
 
@@ -63,7 +65,7 @@ internal sealed class PlaybackSession
     /// </summary>
     public bool Play(IReadOnlyList<string> playlist, int index)
     {
-        _playlist = playlist;
+        this.playlist = playlist;
         return PlayFrom(index, +1);
     }
 
@@ -72,7 +74,7 @@ internal sealed class PlaybackSession
     /// </summary>
     public bool NextSong()
     {
-        return _playlist.Count > 0 && PlayFrom(CurrentIndex + 1, +1);
+        return playlist.Count > 0 && PlayFrom(CurrentIndex + 1, +1);
     }
 
     /// <summary>
@@ -80,7 +82,7 @@ internal sealed class PlaybackSession
     /// </summary>
     public bool PreviousSong()
     {
-        return _playlist.Count > 0 && PlayFrom(CurrentIndex - 1, -1);
+        return playlist.Count > 0 && PlayFrom(CurrentIndex - 1, -1);
     }
 
     /// <summary>
@@ -88,12 +90,12 @@ internal sealed class PlaybackSession
     /// </summary>
     public void Update()
     {
-        if (CurrentSong is null || _player.IsPlaying is false || _player.IsPaused)
+        if (CurrentSong is null || player.IsPlaying is false || player.IsPaused)
         {
             return;
         }
 
-        if (_player.GetPlaybackSnapshot() is { HasEnded: true })
+        if (player.GetPlaybackSnapshot() is { HasEnded: true })
         {
             NextSong();
         }
@@ -101,13 +103,13 @@ internal sealed class PlaybackSession
 
     public void TogglePause()
     {
-        if (_player.IsPaused)
+        if (player.IsPaused)
         {
-            _player.Resume();
+            player.Resume();
         }
         else
         {
-            _player.Pause();
+            player.Pause();
         }
     }
 
@@ -116,7 +118,7 @@ internal sealed class PlaybackSession
         var order = CurrentOrder();
         if (CurrentSong is not null && order + 1 < CurrentSong.Length)
         {
-            _player.JumpToOrder(order + 1);
+            player.JumpToOrder(order + 1);
         }
     }
 
@@ -127,7 +129,7 @@ internal sealed class PlaybackSession
     {
         if (CurrentSong is not null)
         {
-            _player.JumpToOrder(Math.Max(0, CurrentOrder() - 1));
+            player.JumpToOrder(Math.Max(0, CurrentOrder() - 1));
         }
     }
 
@@ -135,7 +137,7 @@ internal sealed class PlaybackSession
     {
         if (CurrentSong is not null && trackNumber >= 0 && trackNumber < CurrentSong.NumberOfTracks)
         {
-            _player.TurnOnOffChannel(trackNumber, _player.IsChannelOn(trackNumber) is false);
+            player.TurnOnOffChannel(trackNumber, player.IsChannelOn(trackNumber) is false);
         }
     }
 
@@ -143,80 +145,80 @@ internal sealed class PlaybackSession
     {
         if (CurrentSong is not null)
         {
-            _player.TurnOnOffAllChannels(true);
+            player.TurnOnOffAllChannels(true);
         }
     }
 
     public void ChangeMasterVolume(int delta)
     {
-        _masterVolume = Math.Clamp(_masterVolume + delta, SongConstants.VolumeMin, SongConstants.VolumeMax);
+        masterVolume = Math.Clamp(masterVolume + delta, SongConstants.VolumeMin, SongConstants.VolumeMax);
         if (CurrentSong is not null)
         {
-            _player.SetMasterVolume(_masterVolume);
+            player.SetMasterVolume(masterVolume);
         }
     }
 
     public void ChangeStereoPan(int delta)
     {
-        _stereoPan = Math.Clamp(_stereoPan + delta, 0, 100);
+        stereoPan = Math.Clamp(stereoPan + delta, 0, 100);
         if (CurrentSong is not null)
         {
-            _player.SetStereoPan(_stereoPan);
+            player.SetStereoPan(stereoPan);
         }
     }
 
     public void ToggleResampling()
     {
-        _player.ResamplingEnabled = _player.ResamplingEnabled is false;
+        player.ResamplingEnabled = player.ResamplingEnabled is false;
     }
 
     public void ToggleRepeat()
     {
-        _player.RepeatSong = _player.RepeatSong is false;
+        player.RepeatSong = player.RepeatSong is false;
     }
 
     public void ToggleEqualizer()
     {
-        _player.EqualizerEnabled = _player.EqualizerEnabled is false;
+        player.EqualizerEnabled = player.EqualizerEnabled is false;
     }
 
     public void SelectEqualizerBand(int delta)
     {
-        if (_player.EqualizerBandsCount > 0)
+        if (player.EqualizerBandsCount > 0)
         {
-            SelectedEqualizerBand = Math.Clamp(SelectedEqualizerBand + delta, 0, _player.EqualizerBandsCount - 1);
+            SelectedEqualizerBand = Math.Clamp(SelectedEqualizerBand + delta, 0, player.EqualizerBandsCount - 1);
         }
     }
 
     public void ChangeEqualizerGain(float delta)
     {
-        if (_player.EqualizerBandsCount == 0)
+        if (player.EqualizerBandsCount == 0)
         {
             return;
         }
 
-        var gain = Math.Clamp(_player.GetEqualizerGain(SelectedEqualizerBand) + delta, -EqualizerMaxGain, EqualizerMaxGain);
-        _player.SetEqualizerGain(SelectedEqualizerBand, gain);
+        var gain = Math.Clamp(player.GetEqualizerGain(SelectedEqualizerBand) + delta, -EqualizerMaxGain, EqualizerMaxGain);
+        player.SetEqualizerGain(SelectedEqualizerBand, gain);
     }
 
     public void ResetEqualizerGain()
     {
-        if (_player.EqualizerBandsCount > 0)
+        if (player.EqualizerBandsCount > 0)
         {
-            _player.SetEqualizerGain(SelectedEqualizerBand, 0f);
+            player.SetEqualizerGain(SelectedEqualizerBand, 0f);
         }
     }
 
     public void Stop()
     {
-        _player.Stop();
+        player.Stop();
         CurrentIndex = -1;
         CurrentSong = null;
     }
 
     private int CurrentOrder()
     {
-        return _player.GetPlaybackSnapshot()?.Order ?? 0;
+        return player.GetPlaybackSnapshot()?.Order ?? 0;
     }
 
     /// <summary>
@@ -226,9 +228,9 @@ internal sealed class PlaybackSession
     {
         // Hlášení platí pro tento pokus: když se nějaký soubor přeskočí, zůstane vidět i po spuštění dalšího.
         StatusMessage = null;
-        for (var attempt = 0; attempt < _playlist.Count; attempt++)
+        for (var attempt = 0; attempt < playlist.Count; attempt++)
         {
-            var candidate = ((index + attempt * direction) % _playlist.Count + _playlist.Count) % _playlist.Count;
+            var candidate = ((index + attempt * direction) % playlist.Count + playlist.Count) % playlist.Count;
             if (TryStart(candidate))
             {
                 return true;
@@ -244,27 +246,27 @@ internal sealed class PlaybackSession
         Song song;
         try
         {
-            song = _loadSong(_playlist[index]);
+            song = loadSong(playlist[index]);
         }
         catch (Exception exception)
         {
             // Hranice UI: soubor, který není skladba nebo je poškozený, nesmí aplikaci shodit. Loadery hlásí
             // nepodporovaný formát i poškozená data různými výjimkami (NotSupportedException, ArgumentOutOfRange…).
-            StatusMessage = $"Cannot play {Path.GetFileName(_playlist[index])}: {exception.Message}";
+            StatusMessage = $"Cannot play {Path.GetFileName(playlist[index])}: {exception.Message}";
             return false;
         }
 
-        _player.Stop();
-        _player.PrepareToPlay(song, SampleRate, BitsPerSample, ChannelsVariation.StereoPan, _masterVolume);
-        _player.SetStereoPan(_stereoPan);
-        if (_player.EqualizerBandsCount == 0)
+        player.Stop();
+        player.PrepareToPlay(song, SampleRate, BitsPerSample, ChannelsVariation.StereoPan, masterVolume);
+        player.SetStereoPan(stereoPan);
+        if (player.EqualizerBandsCount == 0)
         {
             // Ekvalizér se zakládá až po první přípravě (potřebuje vzorkovací frekvenci výstupu) a zůstává vypnutý.
-            _player.SetEqualizer(EqualizerBands);
-            _player.EqualizerEnabled = false;
+            player.SetEqualizer(EqualizerBands);
+            player.EqualizerEnabled = false;
         }
 
-        _player.Play();
+        player.Play();
         CurrentIndex = index;
         CurrentSong = song;
         return true;

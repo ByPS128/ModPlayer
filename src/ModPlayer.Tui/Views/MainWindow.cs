@@ -14,27 +14,27 @@ internal sealed class MainWindow : Window
     // 25 snímků za sekundu: pattern při speed 6 a 125 BPM mění řádek po 120 ms, VU a osciloskop potřebují víc.
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(40);
 
-    private readonly IApplication _app;
-    private readonly PlaybackSession _session;
-    private readonly BrowserView _browser;
-    private readonly PlayerView _player;
-    private readonly object? _refreshTimeout;
+    private readonly IApplication app;
+    private readonly PlaybackSession session;
+    private readonly BrowserView browser;
+    private readonly PlayerView player;
+    private readonly object? refreshTimeout;
 
     public MainWindow(IApplication app, PlaybackSession session, StartLocation start)
     {
-        _app = app;
-        _session = session;
+        this.app = app;
+        this.session = session;
         Title = "ModPlayer";
 
-        _browser = new BrowserView(session, start.Directory, start.File) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
-        _player = new PlayerView(session) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
-        _browser.SongChosen += OnSongChosen;
-        Add(_browser, _player);
+        browser = new BrowserView(session, start.Directory, start.File) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill() };
+        player = new PlayerView(session) { X = 0, Y = 0, Width = Dim.Fill(), Height = Dim.Fill(), Visible = false };
+        browser.SongChosen += OnSongChosen;
+        Add(browser, player);
 
-        _refreshTimeout = app.AddTimeout(RefreshInterval, OnRefresh);
+        refreshTimeout = app.AddTimeout(RefreshInterval, OnRefresh);
         if (start.File is not null)
         {
-            _browser.PlaySelected();
+            browser.PlaySelected();
         }
     }
 
@@ -42,23 +42,23 @@ internal sealed class MainWindow : Window
     {
         if (key == Key.Q.WithCtrl)
         {
-            _app.RequestStop();
+            app.RequestStop();
             return true;
         }
 
         if (key == Key.Esc || key == Key.Tab)
         {
-            if (_player.Visible)
+            if (player.Visible)
             {
                 ShowBrowser();
             }
-            else if (key == Key.Tab && _session.CurrentSong is not null)
+            else if (key == Key.Tab && session.CurrentSong is not null)
             {
                 ShowPlayer();
             }
             else if (key == Key.Esc)
             {
-                _app.RequestStop();
+                app.RequestStop();
             }
 
             return true;
@@ -69,9 +69,9 @@ internal sealed class MainWindow : Window
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing && _refreshTimeout is not null)
+        if (disposing && refreshTimeout is not null)
         {
-            _app.RemoveTimeout(_refreshTimeout);
+            app.RemoveTimeout(refreshTimeout);
         }
 
         base.Dispose(disposing);
@@ -79,22 +79,22 @@ internal sealed class MainWindow : Window
 
     private void OnSongChosen(object? sender, SongChosenEventArgs e)
     {
-        if (_session.Play(e.Playlist, e.Index))
+        if (session.Play(e.Playlist, e.Index))
         {
             ShowPlayer();
         }
         else
         {
-            _browser.SetNeedsDraw();
+            browser.SetNeedsDraw();
         }
     }
 
     private bool OnRefresh()
     {
-        _session.Update();
-        if (_player.Visible)
+        session.Update();
+        if (player.Visible)
         {
-            _player.SetNeedsDraw();
+            player.SetNeedsDraw();
         }
 
         return true;
@@ -102,15 +102,15 @@ internal sealed class MainWindow : Window
 
     private void ShowPlayer()
     {
-        _browser.Visible = false;
-        _player.Visible = true;
-        _player.SetFocus();
+        browser.Visible = false;
+        player.Visible = true;
+        player.SetFocus();
     }
 
     private void ShowBrowser()
     {
-        _player.Visible = false;
-        _browser.Visible = true;
-        _browser.FocusList();
+        player.Visible = false;
+        browser.Visible = true;
+        browser.FocusList();
     }
 }

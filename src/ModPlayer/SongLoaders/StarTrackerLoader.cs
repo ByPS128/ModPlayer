@@ -22,15 +22,15 @@ public sealed class StarTrackerLoader : ModLoader
 
     protected override void SetupBasicProperties()
     {
-        _song.SourceFormat = "StarTracker";
-        _song.InstrumentsCount = 32;
-        _song.RowsPerPattern = 64;
-        _song.OrdersCount = 128;
-        _song.NumberOfTracks = _song.Mark switch
+        song.SourceFormat = "StarTracker";
+        song.InstrumentsCount = 32;
+        song.RowsPerPattern = 64;
+        song.OrdersCount = 128;
+        song.NumberOfTracks = song.Mark switch
         {
             "FLT4" => 4,
             "FLT8" => 8,
-            _      => throw new ApplicationException($"Unsupported StarTracker file format: '{_song.Mark}'.")
+            _      => throw new ApplicationException($"Unsupported StarTracker file format: '{song.Mark}'.")
         };
     }
 }

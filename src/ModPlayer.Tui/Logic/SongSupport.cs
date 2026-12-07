@@ -8,24 +8,24 @@ namespace ModPlayer.Tui.Logic;
 /// </summary>
 internal sealed class SongSupport
 {
-    private readonly Func<string, Song> _loadSong;
-    private readonly Dictionary<string, bool> _results = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Func<string, Song> loadSong;
+    private readonly Dictionary<string, bool> results = new(StringComparer.OrdinalIgnoreCase);
 
     public SongSupport(Func<string, Song> loadSong)
     {
-        _loadSong = loadSong;
+        this.loadSong = loadSong;
     }
 
     public bool IsSupported(string path)
     {
-        if (_results.TryGetValue(path, out var supported))
+        if (results.TryGetValue(path, out var supported))
         {
             return supported;
         }
 
         try
         {
-            _loadSong(path);
+            loadSong(path);
             supported = true;
         }
         catch (Exception)
@@ -34,7 +34,7 @@ internal sealed class SongSupport
             supported = false;
         }
 
-        _results[path] = supported;
+        results[path] = supported;
         return supported;
     }
 }

@@ -8,4 +8,3 @@ public interface ISongLoader
 
     Song Load(Span<byte> songData);
 }
-

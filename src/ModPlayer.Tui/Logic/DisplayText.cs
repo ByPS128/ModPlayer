@@ -16,7 +16,9 @@ internal static class DisplayText
             return string.Empty;
         }
 
-        return new string(text.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
+        return new string(text.Select(character => char.IsControl(character)
+            ? ' '
+            : character).ToArray()).Trim();
     }
 
     /// <summary>
@@ -24,7 +26,9 @@ internal static class DisplayText
     /// </summary>
     public static string Time(TimeSpan? time)
     {
-        return time is null ? "--:--" : $"{(int) time.Value.TotalMinutes:D2}:{time.Value.Seconds:D2}";
+        return time is null
+            ? "--:--"
+            : $"{(int) time.Value.TotalMinutes:D2}:{time.Value.Seconds:D2}";
     }
 
     /// <summary>
@@ -32,7 +36,9 @@ internal static class DisplayText
     /// </summary>
     public static string LevelBar(int value, int maximum, int width)
     {
-        var filled = maximum <= 0 ? 0 : (int) Math.Round((double) Math.Clamp(value, 0, maximum) / maximum * width);
+        var filled = maximum <= 0
+            ? 0
+            : (int) Math.Round((double) Math.Clamp(value, 0, maximum) / maximum * width);
         return new string('■', filled) + new string('·', width - filled);
     }
 
@@ -46,6 +52,8 @@ internal static class DisplayText
             return string.Empty;
         }
 
-        return text.Length > width ? text[..width] : text.PadRight(width);
+        return text.Length > width
+            ? text[..width]
+            : text.PadRight(width);
     }
 }

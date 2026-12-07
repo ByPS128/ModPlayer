@@ -97,7 +97,7 @@ public sealed class Program
 
         // Inicializace BandControls dynamicky podle počtu pásem
         var bandControls = InitializeBandControls(numberOfBands);
-        
+
         // Dynamická inicializace pole pro zisky
         var gains = new float[numberOfBands]; // Dynamicky podle počtu pásem
         const float gainStep = 1.0f; // Kolik přidávat/ubírat na zisku při každém stisknutí
@@ -106,6 +106,7 @@ public sealed class Program
 
         // A loop that runs until Ctrl+C is caught
         while (!cancellationToken.IsCancellationRequested)
+        {
             if (modPlayer.EqualizerBandsCount > 0 && Console.KeyAvailable)
             {
                 var key = Console.ReadKey(true).Key;
@@ -125,7 +126,7 @@ public sealed class Program
 
                 // Iterace přes pásma a kontrola kláves
                 var gainChanged = false;
-                for (int i = 0; i < bandControls.Length; i++)
+                for (var i = 0; i < bandControls.Length; i++)
                 {
                     var control = bandControls[i];
                     if (key == control.UpKey || key == control.DownKey || key == control.ResetKey)
@@ -165,6 +166,7 @@ public sealed class Program
                 // Pokud klávesa není stisknuta, kontrolujeme čas a provádíme krátkou pauzu
                 Thread.Sleep(100);
             }
+        }
 
         return Task.CompletedTask;
     }
@@ -177,14 +179,14 @@ public sealed class Program
 
         var bandControls = new BandControl[numberOfBands];
 
-        for (int i = 0; i < numberOfBands; i++)
+        for (var i = 0; i < numberOfBands; i++)
         {
             bandControls[i] = new BandControl(upKeys[i], downKeys[i], resetKeys[i]);
         }
 
         return bandControls;
     }
-    
+
     private static bool DetermineIfParameterPresent(string[]? args, string parameterName)
     {
         if (args is null || args.Length == 0)

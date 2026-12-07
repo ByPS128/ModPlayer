@@ -8,14 +8,16 @@ public sealed class PlaybackSessionTests
 {
     private static readonly string[] Playlist = { "a.mod", "b.mod", "c.mod" };
 
-    private readonly IModPlayer _player = Substitute.For<IModPlayer>();
-    private readonly Dictionary<string, Song> _songs = Playlist.ToDictionary(path => path, _ => TestSongs.Create());
-    private readonly PlaybackSession _session;
+    private readonly IModPlayer player = Substitute.For<IModPlayer>();
+    private readonly Dictionary<string, Song> songs = Playlist.ToDictionary(path => path, _ => TestSongs.Create());
+    private readonly PlaybackSession session;
 
     public PlaybackSessionTests()
     {
-        _session = new PlaybackSession(_player, path => _songs.TryGetValue(path, out var song) ? song : throw new NotSupportedException("The song format is not supported."));
-        _player.IsPlaying.Returns(true);
+        session = new PlaybackSession(player, path => songs.TryGetValue(path, out var song)
+            ? song
+            : throw new NotSupportedException("The song format is not supported."));
+        player.IsPlaying.Returns(true);
     }
 
     // Play připraví skladbu pro výstup UI (44,1 kHz, 16 bitů, stereo pan s výchozí hlasitostí 32 a panem 50)
@@ -23,13 +25,13 @@ public sealed class PlaybackSessionTests
     [Fact]
     public void Play_PreparesAndStartsSong()
     {
-        _session.Play(Playlist, 1).Should().BeTrue();
+        session.Play(Playlist, 1).Should().BeTrue();
 
-        _player.Received(1).PrepareToPlay(_songs["b.mod"], 44100, 16, ChannelsVariation.StereoPan, 32);
-        _player.Received(1).SetStereoPan(50);
-        _player.Received(1).Play();
-        _session.CurrentIndex.Should().Be(1);
-        _session.CurrentSong.Should().BeSameAs(_songs["b.mod"]);
+        player.Received(1).PrepareToPlay(songs["b.mod"], 44100, 16, ChannelsVariation.StereoPan, 32);
+        player.Received(1).SetStereoPan(50);
+        player.Received(1).Play();
+        session.CurrentIndex.Should().Be(1);
+        session.CurrentSong.Should().BeSameAs(songs["b.mod"]);
     }
 
     // Soubor, který nejde načíst, se přeskočí a hraje další; důvod se ukáže ve stavovém řádku. Chrání UI před
@@ -39,10 +41,10 @@ public sealed class PlaybackSessionTests
     {
         var playlist = new[] { "broken.xm", "a.mod" };
 
-        _session.Play(playlist, 0).Should().BeTrue();
+        session.Play(playlist, 0).Should().BeTrue();
 
-        _session.CurrentFile.Should().Be("a.mod");
-        _session.StatusMessage.Should().Contain("broken.xm").And.Contain("not supported");
+        session.CurrentFile.Should().Be("a.mod");
+        session.StatusMessage.Should().Contain("broken.xm").And.Contain("not supported");
     }
 
     // Když nejde načíst žádná skladba seznamu, přehrávání se zastaví a Play vrátí false. Chrání před nekonečným
@@ -50,10 +52,10 @@ public sealed class PlaybackSessionTests
     [Fact]
     public void Play_NoLoadableSong_StopsAndReturnsFalse()
     {
-        _session.Play(new[] { "x.xm", "y.s3m" }, 0).Should().BeFalse();
+        session.Play(new[] { "x.xm", "y.s3m" }, 0).Should().BeFalse();
 
-        _player.Received().Stop();
-        _session.CurrentSong.Should().BeNull();
+        player.Received().Stop();
+        session.CurrentSong.Should().BeNull();
     }
 
     // Ekvalizér se založí při první skladbě (potřebuje vzorkovací frekvenci výstupu) a zůstane vypnutý. Chrání
@@ -61,113 +63,113 @@ public sealed class PlaybackSessionTests
     [Fact]
     public void Play_FirstSong_SetsUpDisabledEqualizer()
     {
-        _player.EqualizerBandsCount.Returns(0);
+        player.EqualizerBandsCount.Returns(0);
 
-        _session.Play(Playlist, 0);
+        session.Play(Playlist, 0);
 
-        _player.Received(1).SetEqualizer(PlaybackSession.EqualizerBands);
-        _player.Received().EqualizerEnabled = false;
+        player.Received(1).SetEqualizer(PlaybackSession.EqualizerBands);
+        player.Received().EqualizerEnabled = false;
     }
 
     // Po konci skladby (bez opakování) Update spustí další skladbu seznamu (rozhodnutí R21).
     [Fact]
     public void Update_SongEnded_PlaysNextSong()
     {
-        _session.Play(Playlist, 0);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
+        session.Play(Playlist, 0);
+        player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
 
-        _session.Update();
+        session.Update();
 
-        _session.CurrentIndex.Should().Be(1);
+        session.CurrentIndex.Should().Be(1);
     }
 
     // Za poslední skladbou seznamu pokračuje první.
     [Fact]
     public void Update_LastSongEnded_PlaysFirstSong()
     {
-        _session.Play(Playlist, 2);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
+        session.Play(Playlist, 2);
+        player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
 
-        _session.Update();
+        session.Update();
 
-        _session.CurrentIndex.Should().Be(0);
+        session.CurrentIndex.Should().Be(0);
     }
 
     // Dokud skladba hraje, Update nic nepřepíná. Chrání před přeskakováním skladeb.
     [Fact]
     public void Update_SongPlaying_KeepsSong()
     {
-        _session.Play(Playlist, 0);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: false));
+        session.Play(Playlist, 0);
+        player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: false));
 
-        _session.Update();
+        session.Update();
 
-        _session.CurrentIndex.Should().Be(0);
+        session.CurrentIndex.Should().Be(0);
     }
 
     // Během pauzy se na další skladbu nepřechází, i kdyby snímek hlásil konec.
     [Fact]
     public void Update_Paused_KeepsSong()
     {
-        _session.Play(Playlist, 0);
-        _player.IsPaused.Returns(true);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
+        session.Play(Playlist, 0);
+        player.IsPaused.Returns(true);
+        player.GetPlaybackSnapshot().Returns(Snapshot(hasEnded: true));
 
-        _session.Update();
+        session.Update();
 
-        _session.CurrentIndex.Should().Be(0);
+        session.CurrentIndex.Should().Be(0);
     }
 
     // Předchozí skladba před první je poslední.
     [Fact]
     public void PreviousSong_OnFirstSong_PlaysLastSong()
     {
-        _session.Play(Playlist, 0);
+        session.Play(Playlist, 0);
 
-        _session.PreviousSong();
+        session.PreviousSong();
 
-        _session.CurrentIndex.Should().Be(2);
+        session.CurrentIndex.Should().Be(2);
     }
 
     // Šipky skáčou po orderech od právě slyšené pozice; za poslední order se neskáče. Chrání ovládání pozice.
     [Fact]
     public void NextOrder_JumpsFromHeardOrderAndStopsAtLast()
     {
-        _session.Play(Playlist, 0);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(order: 1));
+        session.Play(Playlist, 0);
+        player.GetPlaybackSnapshot().Returns(Snapshot(order: 1));
 
-        _session.NextOrder();
-        _player.Received(1).JumpToOrder(2);
+        session.NextOrder();
+        player.Received(1).JumpToOrder(2);
 
-        _player.GetPlaybackSnapshot().Returns(Snapshot(order: 2));
-        _session.NextOrder();
-        _player.DidNotReceive().JumpToOrder(3);
+        player.GetPlaybackSnapshot().Returns(Snapshot(order: 2));
+        session.NextOrder();
+        player.DidNotReceive().JumpToOrder(3);
     }
 
     // Předchozí order na prvním skočí na jeho začátek.
     [Fact]
     public void PreviousOrder_OnFirstOrder_RestartsIt()
     {
-        _session.Play(Playlist, 0);
-        _player.GetPlaybackSnapshot().Returns(Snapshot(order: 0));
+        session.Play(Playlist, 0);
+        player.GetPlaybackSnapshot().Returns(Snapshot(order: 0));
 
-        _session.PreviousOrder();
+        session.PreviousOrder();
 
-        _player.Received(1).JumpToOrder(0);
+        player.Received(1).JumpToOrder(0);
     }
 
     // Klávesa kanálu přepne jeho zapnutí; kanál mimo skladbu se ignoruje. Chrání vypínání kanálů klávesami 1 až 9.
     [Fact]
     public void ToggleChannel_FlipsChannelAndIgnoresMissingOne()
     {
-        _session.Play(Playlist, 0);
-        _player.IsChannelOn(1).Returns(true);
+        session.Play(Playlist, 0);
+        player.IsChannelOn(1).Returns(true);
 
-        _session.ToggleChannel(1);
-        _session.ToggleChannel(4);
+        session.ToggleChannel(1);
+        session.ToggleChannel(4);
 
-        _player.Received(1).TurnOnOffChannel(1, false);
-        _player.DidNotReceive().TurnOnOffChannel(4, Arg.Any<bool>());
+        player.Received(1).TurnOnOffChannel(1, false);
+        player.DidNotReceive().TurnOnOffChannel(4, Arg.Any<bool>());
     }
 
     // Hlasitost se krokuje po 4 a drží v rozsahu 0 až 64, nastavení platí i pro další skladby. Chrání šipky
@@ -175,71 +177,71 @@ public sealed class PlaybackSessionTests
     [Fact]
     public void ChangeMasterVolume_StepsAndClamps()
     {
-        _session.Play(Playlist, 0);
+        session.Play(Playlist, 0);
 
         for (var i = 0; i < 10; i++)
         {
-            _session.ChangeMasterVolume(PlaybackSession.VolumeStep);
+            session.ChangeMasterVolume(PlaybackSession.VolumeStep);
         }
 
-        _player.Received().SetMasterVolume(64);
-        _session.NextSong();
-        _player.Received(1).PrepareToPlay(_songs["b.mod"], 44100, 16, ChannelsVariation.StereoPan, 64);
+        player.Received().SetMasterVolume(64);
+        session.NextSong();
+        player.Received(1).PrepareToPlay(songs["b.mod"], 44100, 16, ChannelsVariation.StereoPan, 64);
     }
 
     // Stereo pan se krokuje po 10 a drží v rozsahu 0 až 100.
     [Fact]
     public void ChangeStereoPan_StepsAndClamps()
     {
-        _session.Play(Playlist, 0);
+        session.Play(Playlist, 0);
 
         for (var i = 0; i < 6; i++)
         {
-            _session.ChangeStereoPan(-PlaybackSession.StereoPanStep);
+            session.ChangeStereoPan(-PlaybackSession.StereoPanStep);
         }
 
-        _player.Received().SetStereoPan(0);
-        _player.DidNotReceive().SetStereoPan(-10);
+        player.Received().SetStereoPan(0);
+        player.DidNotReceive().SetStereoPan(-10);
     }
 
     // Opakování skladby a převzorkování se přepínají na přehrávači. Chrání klávesy R a I.
     [Fact]
     public void ToggleRepeatAndResampling_FlipPlayerSettings()
     {
-        _player.RepeatSong = true;
-        _player.ResamplingEnabled = false;
+        player.RepeatSong = true;
+        player.ResamplingEnabled = false;
 
-        _session.ToggleRepeat();
-        _session.ToggleResampling();
+        session.ToggleRepeat();
+        session.ToggleResampling();
 
-        _player.RepeatSong.Should().BeFalse();
-        _player.ResamplingEnabled.Should().BeTrue();
+        player.RepeatSong.Should().BeFalse();
+        player.ResamplingEnabled.Should().BeTrue();
     }
 
     // Zisk pásma ekvalizéru se krokuje v rozsahu ±24 dB. Chrání šipky v panelu ekvalizéru.
     [Fact]
     public void ChangeEqualizerGain_ClampsToRange()
     {
-        _player.EqualizerBandsCount.Returns(5);
-        _player.GetEqualizerGain(2).Returns(23.5f);
-        _session.SelectEqualizerBand(2);
+        player.EqualizerBandsCount.Returns(5);
+        player.GetEqualizerGain(2).Returns(23.5f);
+        session.SelectEqualizerBand(2);
 
-        _session.ChangeEqualizerGain(PlaybackSession.EqualizerGainStep);
+        session.ChangeEqualizerGain(PlaybackSession.EqualizerGainStep);
 
-        _player.Received(1).SetEqualizerGain(2, 24f);
+        player.Received(1).SetEqualizerGain(2, 24f);
     }
 
     // Výběr pásma ekvalizéru zůstává v rozsahu pásem.
     [Fact]
     public void SelectEqualizerBand_StaysWithinBands()
     {
-        _player.EqualizerBandsCount.Returns(5);
+        player.EqualizerBandsCount.Returns(5);
 
-        _session.SelectEqualizerBand(10);
-        _session.SelectedEqualizerBand.Should().Be(4);
+        session.SelectEqualizerBand(10);
+        session.SelectedEqualizerBand.Should().Be(4);
 
-        _session.SelectEqualizerBand(-10);
-        _session.SelectedEqualizerBand.Should().Be(0);
+        session.SelectEqualizerBand(-10);
+        session.SelectedEqualizerBand.Should().Be(0);
     }
 
     private static PlaybackSnapshot Snapshot(int order = 0, bool hasEnded = false)

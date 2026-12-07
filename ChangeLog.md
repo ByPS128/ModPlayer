@@ -27,3 +27,8 @@ Sticky pattern view in the console UI (default, S switches to the classic view):
 * The playback snapshot carries the next position, the pattern loop state of every channel and the last 64 played rows.
 
 JumpToOrder sets the speed and tempo the target order starts with in normal playback, in both directions (teenagdi.mod played at the wrong speed after jumping with the arrow keys). The song analysis remembers them for every position; an order the song never reaches gets them from the Fxx commands of the orders before it.
+
+Code style is enforced by the build (.editorconfig with EnforceCodeStyleInBuild).
+* Fields have no underscore prefix: camelCase, constants and static readonly fields PascalCase.
+* Every block has braces, a block is followed by a blank line, local variables use var.
+* Conditional expressions are formatted on three lines by the Rider (ReSharper) formatter settings in .editorconfig.

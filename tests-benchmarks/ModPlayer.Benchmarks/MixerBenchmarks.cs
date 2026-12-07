@@ -10,8 +10,8 @@ namespace ModPlayer.Benchmarks;
 [MemoryDiagnoser]
 public class MixerBenchmarks
 {
-    private byte[] _buffer = null!;
-    private ModPlay _player = null!;
+    private byte[] buffer = null!;
+    private ModPlay player = null!;
 
     [Params("Mods/space_debris.mod", "Mods/TestFiles/FastTracker/8_belle-helene-8ch.md8")]
     public string SongFile { get; set; } = string.Empty;
@@ -27,15 +27,15 @@ public class MixerBenchmarks
     public void Setup()
     {
         var song = SongLoader.LoadFromFile(ResolveSongPath(SongFile));
-        _player = new ModPlay { ResamplingEnabled = ResamplingEnabled, ChannelSamplesEnabled = ChannelSamplesEnabled };
-        _player.PrepareToPlay(song, 44100, 16, ChannelsVariation.Stereo, 64);
-        _buffer = new byte[_player.WaveFormat.AverageBytesPerSecond];
+        player = new ModPlay { ResamplingEnabled = ResamplingEnabled, ChannelSamplesEnabled = ChannelSamplesEnabled };
+        player.PrepareToPlay(song, 44100, 16, ChannelsVariation.Stereo, 64);
+        buffer = new byte[player.WaveFormat.AverageBytesPerSecond];
     }
 
     [Benchmark]
     public int RenderOneSecond()
     {
-        return _player.Read(_buffer, 0, _buffer.Length);
+        return player.Read(buffer, 0, buffer.Length);
     }
 
     /// <summary>

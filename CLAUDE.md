@@ -15,6 +15,13 @@ NAudio. Účel, historie a reference pro ladění efektů: `README.md`.
   test zůstává jako regresní. Kde test napsat nejde, změna i commit řeknou proč a jak se ověřila jinak.
 - **Unit testy:** xUnit, FluentAssertions 7.x (verze 8 má komerční licenci) a NSubstitute. Každý test má nad metodou
   český komentář: co testuje a co tím chrání.
+- **Styl kódu** je v `.editorconfig` a build ho vynucuje (`EnforceCodeStyleInBuild` v `Directory.Build.props`):
+  pole camelCase bez podtržítka (konstanty a statická readonly pole PascalCase), složené závorky u každého bloku,
+  prázdný řádek za blokem, `var`. Porušení opraví `dotnet format style`. Zbytečné `this.` build nehlídá (Roslyn
+  pravidlo IDE0003 při buildu nespouští), hlásí ho Rider a `dotnet format style --verify-no-changes`.
+- **Formátování** (podmíněný výraz `?:` vždy na 3 řádky, odsazení, mezery) dělá formátovač Rideru (ReSharper) podle
+  `.editorconfig`, build ho nehlídá. Mimo Rider stejně přeformátuje `jb cleanupcode` (příkaz níže). Obrázky
+  zarovnané v komentářích patří mezi `// @formatter:off` a `// @formatter:on`, jinak je formátovač posune.
 - **Výkon:** ladění výkonu a optimalizace rutin se měří BenchmarkDotNet v samostatných projektech ve složce
   `tests-benchmarks/`; výsledky před změnou a po ní patří do ADR.
 - **ADR:** dodané změny a rozhodnutí se zapisují do `docs/ADR/`, pravidla jsou v `docs/ADR/README.md`.
@@ -32,7 +39,12 @@ dotnet test tests/ModPlayer.Tests/ModPlayer.Tests.csproj
 dotnet test tests/ModPlayer.Tui.Tests/ModPlayer.Tui.Tests.csproj
 dotnet run --project src/ModPlayer.Tui -- [skladba nebo složka]
 dotnet run -c Release --project tests-benchmarks/ModPlayer.Benchmarks -- --filter "*"
+dotnet format style src/ModPlayer.sln
+jb cleanupcode src/ModPlayer.sln --profile="Built-in: Reformat Code" --include="**/*.cs"
 ```
+
+`jb` jsou ReSharper Command Line Tools (zdarma, `dotnet tool install -g JetBrains.ReSharper.GlobalTools`). Bez
+`--include` formátovač zpracuje i `Directory.Build.props` a umaže v něm konec posledního řádku.
 
 ## Struktura
 

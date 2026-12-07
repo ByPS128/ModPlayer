@@ -5,13 +5,13 @@ namespace ModPlayer.Tests;
 
 public sealed class SongToolsTests : IDisposable
 {
-    private readonly string _rootDirectory = Path.Combine(Path.GetTempPath(), "ModPlayer.Tests", Guid.NewGuid().ToString("N"));
+    private readonly string rootDirectory = Path.Combine(Path.GetTempPath(), "ModPlayer.Tests", Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
-        if (Directory.Exists(_rootDirectory))
+        if (Directory.Exists(rootDirectory))
         {
-            Directory.Delete(_rootDirectory, recursive: true);
+            Directory.Delete(rootDirectory, recursive: true);
         }
     }
 
@@ -22,7 +22,7 @@ public sealed class SongToolsTests : IDisposable
     {
         var samples = SongBuilder.SquareWave(64);
         var song = new SongBuilder().WithInstrument(1, samples).Build();
-        var outputDirectory = Path.Combine(_rootDirectory, "nested", "output");
+        var outputDirectory = Path.Combine(rootDirectory, "nested", "output");
 
         SongTools.WriteInstrumentsToFiles(song, outputDirectory);
 
