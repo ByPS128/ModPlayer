@@ -30,16 +30,16 @@ internal sealed class PlayerView : View
 
     private const string EqualizerHelpText = " ↑↓ band  ←→ gain  0 reset  Enter on/off  E or Esc close";
 
-    private readonly PlaybackSession _session;
-    private readonly short[] _samples = new short[Math.Max(MeterSamples, ScopeSamples)];
-    private int _firstChannel;
+    private readonly PlaybackSession session;
+    private readonly short[] samples = new short[Math.Max(MeterSamples, ScopeSamples)];
+    private int firstChannel;
 
     // Výchozí je plynulé navázání patternů (rozhodnutí R38), klávesa S přepíná na klasický styl a zpět.
-    private PatternViewMode _patternMode = PatternViewMode.Sticky;
+    private PatternViewMode patternMode = PatternViewMode.Sticky;
 
     public PlayerView(PlaybackSession session)
     {
-        _session = session;
+        this.session = session;
         CanFocus = true;
     }
 
@@ -68,19 +68,19 @@ internal sealed class PlayerView : View
             Put(0, line, new string(' ', width), Palette.Background);
         }
 
-        var song = _session.CurrentSong;
+        var song = session.CurrentSong;
         if (song is null)
         {
             Put(1, 1, "Nothing is playing. Esc returns to the song list.", Palette.Label);
             return true;
         }
 
-        var player = _session.Player;
+        var player = session.Player;
         var snapshot = player.GetPlaybackSnapshot();
         var showInstruments = width >= RowNumberWidth + ChannelWidth * Math.Min(song.NumberOfTracks, 4) + RightRowNumberWidth + InstrumentsWidth + 1;
         var channelsWidth = showInstruments ? width - InstrumentsWidth - 1 : width;
         var visibleChannels = Math.Clamp((channelsWidth - RowNumberWidth - RightRowNumberWidth) / ChannelWidth, 1, song.NumberOfTracks);
-        _firstChannel = Math.Clamp(_firstChannel, 0, song.NumberOfTracks - visibleChannels);
+        firstChannel = Math.Clamp(firstChannel, 0, song.NumberOfTracks - visibleChannels);
 
         DrawHeader(song, snapshot, width);
         var y = HeaderHeight + 1;
@@ -110,34 +110,34 @@ internal sealed class PlayerView : View
 
     private bool HandlePlayerKey(Key key)
     {
-        var song = _session.CurrentSong;
+        var song = session.CurrentSong;
         if (key == Key.Space)
         {
-            _session.TogglePause();
+            session.TogglePause();
         }
         else if (key == Key.CursorRight)
         {
-            _session.NextOrder();
+            session.NextOrder();
         }
         else if (key == Key.CursorLeft)
         {
-            _session.PreviousOrder();
+            session.PreviousOrder();
         }
         else if (key == Key.CursorUp)
         {
-            _session.ChangeMasterVolume(PlaybackSession.VolumeStep);
+            session.ChangeMasterVolume(PlaybackSession.VolumeStep);
         }
         else if (key == Key.CursorDown)
         {
-            _session.ChangeMasterVolume(-PlaybackSession.VolumeStep);
+            session.ChangeMasterVolume(-PlaybackSession.VolumeStep);
         }
         else if (key == Key.PageDown)
         {
-            _firstChannel++;
+            firstChannel++;
         }
         else if (key == Key.PageUp)
         {
-            _firstChannel = Math.Max(0, _firstChannel - 1);
+            firstChannel = Math.Max(0, firstChannel - 1);
         }
         else if (key.IsCtrl || key.IsAlt || key.AsRune.Value == 0)
         {
@@ -150,37 +150,37 @@ internal sealed class PlayerView : View
             switch (character)
             {
                 case ',':
-                    _session.ChangeStereoPan(-PlaybackSession.StereoPanStep);
+                    session.ChangeStereoPan(-PlaybackSession.StereoPanStep);
                     break;
                 case '.':
-                    _session.ChangeStereoPan(PlaybackSession.StereoPanStep);
+                    session.ChangeStereoPan(PlaybackSession.StereoPanStep);
                     break;
                 case 'r':
-                    _session.ToggleRepeat();
+                    session.ToggleRepeat();
                     break;
                 case 'i':
-                    _session.ToggleResampling();
+                    session.ToggleResampling();
                     break;
                 case 'e':
                     EqualizerOpen = true;
                     break;
                 case 's':
-                    _patternMode = _patternMode == PatternViewMode.Sticky ? PatternViewMode.Classic : PatternViewMode.Sticky;
+                    patternMode = patternMode == PatternViewMode.Sticky ? PatternViewMode.Classic : PatternViewMode.Sticky;
                     break;
                 case 'n':
-                    _session.NextSong();
+                    session.NextSong();
                     break;
                 case 'p':
-                    _session.PreviousSong();
+                    session.PreviousSong();
                     break;
                 default:
                     if (digit == 0)
                     {
-                        _session.TurnOnAllChannels();
+                        session.TurnOnAllChannels();
                     }
                     else if (digit is not null && song is not null)
                     {
-                        _session.ToggleChannel(_firstChannel + digit.Value - 1);
+                        session.ToggleChannel(firstChannel + digit.Value - 1);
                     }
                     else
                     {
@@ -198,23 +198,23 @@ internal sealed class PlayerView : View
     {
         if (key == Key.CursorUp)
         {
-            _session.SelectEqualizerBand(-1);
+            session.SelectEqualizerBand(-1);
         }
         else if (key == Key.CursorDown)
         {
-            _session.SelectEqualizerBand(1);
+            session.SelectEqualizerBand(1);
         }
         else if (key == Key.CursorLeft)
         {
-            _session.ChangeEqualizerGain(-PlaybackSession.EqualizerGainStep);
+            session.ChangeEqualizerGain(-PlaybackSession.EqualizerGainStep);
         }
         else if (key == Key.CursorRight)
         {
-            _session.ChangeEqualizerGain(PlaybackSession.EqualizerGainStep);
+            session.ChangeEqualizerGain(PlaybackSession.EqualizerGainStep);
         }
         else if (key == Key.Enter)
         {
-            _session.ToggleEqualizer();
+            session.ToggleEqualizer();
         }
         else if (key == Key.Esc || key.NoShift == Key.E)
         {
@@ -222,7 +222,7 @@ internal sealed class PlayerView : View
         }
         else if (key.IsCtrl is false && key.AsRune.Value != 0 && PlayerKeys.DigitOf((char) key.AsRune.Value) == 0)
         {
-            _session.ResetEqualizerGain();
+            session.ResetEqualizerGain();
         }
         else
         {
@@ -234,9 +234,9 @@ internal sealed class PlayerView : View
 
     private void DrawHeader(Song song, PlaybackSnapshot? snapshot, int width)
     {
-        var player = _session.Player;
-        var fileName = Path.GetFileName(_session.CurrentFile ?? string.Empty);
-        var songNumber = $"song {_session.CurrentIndex + 1}/{_session.Playlist.Count}";
+        var player = session.Player;
+        var fileName = Path.GetFileName(session.CurrentFile ?? string.Empty);
+        var songNumber = $"song {session.CurrentIndex + 1}/{session.Playlist.Count}";
         Put(0, 0, DisplayText.Fit($" {fileName}", width), Palette.Title);
         Put(fileName.Length + 3, 0, $"{DisplayText.Clean(song.Name)}   {song.SourceFormat} {DisplayText.Clean(song.Mark)}   {song.NumberOfTracks} channels", Palette.Value);
         Put(Math.Max(0, width - songNumber.Length - 1), 0, songNumber, Palette.Label);
@@ -259,7 +259,7 @@ internal sealed class PlayerView : View
         var settings = $" Volume [{DisplayText.LevelBar(player.MasterVolume, SongConstants.VolumeMax, 16)}] {player.MasterVolume}/{SongConstants.VolumeMax}   " +
                        $"Pan [{DisplayText.LevelBar(player.StereoPan, 100, 10)}] {player.StereoPan}/100   " +
                        $"Resampling {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}   " +
-                       $"Patterns {(_patternMode == PatternViewMode.Sticky ? "sticky" : "classic")}";
+                       $"Patterns {(patternMode == PatternViewMode.Sticky ? "sticky" : "classic")}";
         Put(0, 3, settings, Palette.Label);
         var x = settings.Length + 3;
         if (player.IsPaused)
@@ -268,7 +268,7 @@ internal sealed class PlayerView : View
             x += 9;
         }
 
-        if (_session.StatusMessage is { } message)
+        if (session.StatusMessage is { } message)
         {
             Put(x, 3, message, Palette.Warning);
         }
@@ -276,25 +276,25 @@ internal sealed class PlayerView : View
 
     private void DrawChannels(Song song, PlaybackSnapshot? snapshot, int visibleChannels, int y)
     {
-        var player = _session.Player;
+        var player = session.Player;
         var fullScale = ChannelScope.FullScale(player.MasterVolume);
         for (var i = 0; i < visibleChannels; i++)
         {
-            var track = _firstChannel + i;
+            var track = firstChannel + i;
             var x = RowNumberWidth + i * ChannelWidth;
             var isOn = player.IsChannelOn(track);
 
             // Klávesa 1 až 9 přepíná viditelné kanály; po posunu stránky kanálů se proto ukáže, která patří kterému.
-            var label = _firstChannel == 0 ? $"Ch {track + 1}" : $"{i + 1}=Ch {track + 1}";
+            var label = firstChannel == 0 ? $"Ch {track + 1}" : $"{i + 1}=Ch {track + 1}";
             label = isOn ? label : label + " off";
             Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn ? Palette.Value : Palette.Dim);
 
-            var meter = _samples.AsSpan(0, MeterSamples);
+            var meter = samples.AsSpan(0, MeterSamples);
             player.CopyChannelSamples(track, meter);
             var level = ChannelScope.PeakLevel(meter, fullScale);
             Put(x, y + 1, MeterBar(level, PatternCellFormatter.CellWidth), level < 0.6 ? Palette.MeterLow : level < 0.85 ? Palette.MeterMid : Palette.MeterHigh);
 
-            var scope = _samples.AsSpan(0, ScopeSamples);
+            var scope = samples.AsSpan(0, ScopeSamples);
             player.CopyChannelSamples(track, scope);
             var lines = ChannelScope.Render(scope, PatternCellFormatter.CellWidth, ScopeHeight, fullScale);
             for (var line = 0; line < lines.Length; line++)
@@ -305,7 +305,7 @@ internal sealed class PlayerView : View
 
         if (song.NumberOfTracks > visibleChannels)
         {
-            Put(0, y, $"{_firstChannel + 1}-{_firstChannel + visibleChannels}", Palette.Dim);
+            Put(0, y, $"{firstChannel + 1}-{firstChannel + visibleChannels}", Palette.Dim);
         }
     }
 
@@ -317,7 +317,7 @@ internal sealed class PlayerView : View
         }
 
         var middle = height / 2;
-        var lines = PatternLayout.Build(song, snapshot, middle, height - middle - 1, _patternMode);
+        var lines = PatternLayout.Build(song, snapshot, middle, height - middle - 1, patternMode);
         for (var line = 0; line < lines.Count; line++)
         {
             if (lines[line] is not { } patternLine)
@@ -341,8 +341,8 @@ internal sealed class PlayerView : View
             var notes = song.Patterns[patternLine.Pattern].Row[patternLine.Row].Note;
             for (var i = 0; i < visibleChannels; i++)
             {
-                var track = _firstChannel + i;
-                DrawCell(notes[track], RowNumberWidth + i * ChannelWidth, y, patternLine.IsCurrent, _session.Player.IsChannelOn(track));
+                var track = firstChannel + i;
+                DrawCell(notes[track], RowNumberWidth + i * ChannelWidth, y, patternLine.IsCurrent, session.Player.IsChannelOn(track));
             }
 
             Put(rightX, y, "│ ", separatorColor);
@@ -381,7 +381,7 @@ internal sealed class PlayerView : View
 
     private void DrawEqualizer(int top, int width, int height)
     {
-        var player = _session.Player;
+        var player = session.Player;
         Put(1, top, $"Equalizer {OnOff(player.EqualizerEnabled)}", Palette.Title);
         const int barHalf = 12;
         for (var band = 0; band < player.EqualizerBandsCount && band + 2 < height; band++)
@@ -397,7 +397,7 @@ internal sealed class PlayerView : View
                 bar[i] = offset == 0 ? '│' : (offset < 0 && offset >= steps) || (offset > 0 && offset <= steps) ? '■' : '·';
             }
 
-            var selected = band == _session.SelectedEqualizerBand;
+            var selected = band == session.SelectedEqualizerBand;
             var line = $"{(selected ? "▶" : " ")} {frequencyText,9}  {new string(bar)}  {gain:+0.0;-0.0;0.0} dB";
             Put(1, top + 2 + band, DisplayText.Fit(line, width - 2), selected ? Palette.Selected : Palette.Value);
         }

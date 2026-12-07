@@ -11,33 +11,33 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void JumpToOrder(int newOrderNumber)
     {
-        if (newOrderNumber < 0 || newOrderNumber >= _song.Length)
+        if (newOrderNumber < 0 || newOrderNumber >= song.Length)
         {
-            throw new ArgumentOutOfRangeException(nameof(newOrderNumber), newOrderNumber, $"The order has to be from 0 to {_song.Length - 1}.");
+            throw new ArgumentOutOfRangeException(nameof(newOrderNumber), newOrderNumber, $"The order has to be from 0 to {song.Length - 1}.");
         }
 
         // Pozici čte a mění vlákno zvuku, skok proto provede ono samo na hranici ticku (ApplyPendingCommands).
-        _pendingCommands.Enqueue(() =>
+        pendingCommands.Enqueue(() =>
         {
-            _order = newOrderNumber;
-            _row = 0;
-            _tick = 0;
-            _patternDelay = 0;
+            order = newOrderNumber;
+            row = 0;
+            tick = 0;
+            patternDelay = 0;
 
             // Skok rozjede i skladbu, která už skončila, a sám konec průchodu neznamená.
-            _hasEnded = false;
-            _positionJumped = false;
+            hasEnded = false;
+            positionJumped = false;
 
             // Čas skladby je čas začátku cílového orderu, pokud ho průchod nanečisto zná.
-            var position = newOrderNumber * _song.RowsPerPattern;
-            if (_timeline is not null && double.IsNaN(_timeline[position]) is false)
+            var position = newOrderNumber * song.RowsPerPattern;
+            if (timeline is not null && double.IsNaN(timeline[position]) is false)
             {
-                _songTime = _timeline[position];
+                songTime = timeline[position];
             }
 
             // Speed a tempo, se kterými cílový order začíná při normálním přehrávání; jinak by se hrálo tempem místa,
             // odkud se skákalo (teenagdi.mod mění speed mezi ordery 5 a 9).
-            (_speed, _beatsPerMinute) = SpeedAndTempoAtOrderStart(newOrderNumber);
+            (speed, beatsPerMinute) = SpeedAndTempoAtOrderStart(newOrderNumber);
         });
     }
 
@@ -48,17 +48,17 @@ public sealed partial class ModPlay
     /// </summary>
     private (int Speed, int Tempo) SpeedAndTempoAtOrderStart(int order)
     {
-        var position = order * _song.RowsPerPattern;
-        if (_timeline is not null && _timelineSpeeds is not null && _timelineTempos is not null && double.IsNaN(_timeline[position]) is false)
+        var position = order * song.RowsPerPattern;
+        if (timeline is not null && timelineSpeeds is not null && timelineTempos is not null && double.IsNaN(timeline[position]) is false)
         {
-            return (_timelineSpeeds[position], _timelineTempos[position]);
+            return (timelineSpeeds[position], timelineTempos[position]);
         }
 
         var speed = DefaultSpeed;
         var tempo = DefaultTempo;
         for (var previousOrder = 0; previousOrder < order; previousOrder++)
         {
-            foreach (var row in _song.Patterns[_song.Orders[previousOrder]].Row)
+            foreach (var row in song.Patterns[song.Orders[previousOrder]].Row)
             {
                 foreach (var note in row.Note)
                 {
@@ -92,31 +92,31 @@ public sealed partial class ModPlay
     /// </summary>
     private void AnalyzeSong()
     {
-        _timeline = null;
-        _timelineSpeeds = null;
-        _timelineTempos = null;
+        timeline = null;
+        timelineSpeeds = null;
+        timelineTempos = null;
         SongDuration = null;
         try
         {
             var analyzer = new ModPlay(analysisOnly: true) { RepeatSong = false };
-            analyzer.PrepareToPlay(CopyForAnalysis(_song), WaveFormat.SampleRate, WaveFormat.BitsPerSample, _channelsKind, SongConstants.VolumeMax);
-            while (analyzer._hasEnded is false && analyzer._songTime < MaxAnalyzedSeconds)
+            analyzer.PrepareToPlay(CopyForAnalysis(song), WaveFormat.SampleRate, WaveFormat.BitsPerSample, channelsKind, SongConstants.VolumeMax);
+            while (analyzer.hasEnded is false && analyzer.songTime < MaxAnalyzedSeconds)
             {
                 analyzer.ProcessTick(0);
             }
 
-            _timeline = analyzer._firstVisitTimes;
-            _timelineSpeeds = analyzer._firstVisitSpeeds;
-            _timelineTempos = analyzer._firstVisitTempos;
-            SongDuration = analyzer._hasEnded ? ToTimeSpan(analyzer._songTime) : null;
+            timeline = analyzer.firstVisitTimes;
+            timelineSpeeds = analyzer.firstVisitSpeeds;
+            timelineTempos = analyzer.firstVisitTempos;
+            SongDuration = analyzer.hasEnded ? ToTimeSpan(analyzer.songTime) : null;
         }
         catch (Exception)
         {
             // Délka je jen informace pro UI. Chyba průchodu nanečisto nesmí znemožnit přehrávání; stejná chyba by se
             // při přehrávání projevila až na svém místě ve skladbě. Skok na order pak speed a tempo dopočítá z Fxx.
-            _timeline = null;
-            _timelineSpeeds = null;
-            _timelineTempos = null;
+            timeline = null;
+            timelineSpeeds = null;
+            timelineTempos = null;
             SongDuration = null;
         }
     }
@@ -139,7 +139,7 @@ public sealed partial class ModPlay
     /// </summary>
     private void ApplyPendingCommands()
     {
-        while (_pendingCommands.TryDequeue(out var command))
+        while (pendingCommands.TryDequeue(out var command))
         {
             command();
         }
@@ -148,16 +148,16 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void TurnOnOffAllChannels(bool setOn)
     {
-        for (var trackNumber = 0; trackNumber < _song.NumberOfTracks; trackNumber++)
+        for (var trackNumber = 0; trackNumber < song.NumberOfTracks; trackNumber++)
         {
-            _song.TurnOnOffChannel(trackNumber, setOn);
+            song.TurnOnOffChannel(trackNumber, setOn);
         }
     }
 
     /// <inheritdoc />
     public void SetStereoPan(int newStereoPanValue)
     {
-        _stereoPanValue = Math.Clamp(newStereoPanValue, 0, 100);
+        stereoPanValue = Math.Clamp(newStereoPanValue, 0, 100);
     }
 
     public void SetEqualizer(int numberOfBands)
@@ -177,8 +177,8 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public void PrepareToPlay(Song song, int playbackFrequencyInHz, int bitsPerSample, ChannelsVariation channelsKind, int volumeLevel)
     {
-        _song = song;
-        _channelsKind = channelsKind;
+        this.song = song;
+        this.channelsKind = channelsKind;
         var numberOfChannels = channelsKind == ChannelsVariation.Mono ? 1 : 2;
 
         // Set up the kind of waveform data we want
@@ -190,63 +190,63 @@ public sealed partial class ModPlay
             numberOfChannels * bitsPerSample / 8,
             bitsPerSample);
 
-        _surroundSoundDelay = playbackFrequencyInHz / 44;
+        surroundSoundDelay = playbackFrequencyInHz / 44;
 
         SetMasterVolume(volumeLevel);
         TurnOnOffAllChannels(true);
 
         // Reset all track data
-        _trackData = new TrackData[_song.NumberOfTracks];
-        for (var track = 0; track < _song.NumberOfTracks; track++)
+        trackData = new TrackData[this.song.NumberOfTracks];
+        for (var track = 0; track < this.song.NumberOfTracks; track++)
         {
-            _trackData[track] = new TrackData();
+            trackData[track] = new TrackData();
         }
 
         // Get ready to play
-        _speed = DefaultSpeed;
-        _beatsPerMinute = DefaultTempo;
-        _tickSamplesLeft = 0;
-        _tickSamplesFraction = 0;
-        _order = 0;
-        _row = 0;
-        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
-        _tick = 0;
-        _patternDelay = 0; // Effect EEx
+        speed = DefaultSpeed;
+        beatsPerMinute = DefaultTempo;
+        tickSamplesLeft = 0;
+        tickSamplesFraction = 0;
+        order = 0;
+        row = 0;
+        currentRow = this.song.Patterns[this.song.Orders[order]].Row[row];
+        tick = 0;
+        patternDelay = 0; // Effect EEx
 
         // Příkazy zadané pro předchozí skladbu už neplatí.
-        _pendingCommands.Clear();
+        pendingCommands.Clear();
 
         // Snímky a pozice ve výstupu patří předchozí skladbě. Nejdřív nové pole, pak počet: UI, které čte souběžně,
         // tak dostane buď prázdnou historii, nebo starou celou.
-        _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
-        Volatile.Write(ref _snapshotsCount, 0);
-        Volatile.Write(ref _outputFrames, 0);
-        _framesAtPlayStart = 0;
-        _songTime = 0;
-        _hasEnded = false;
-        _positionJumped = false;
-        _playedRows = Array.Empty<PlayedRow>();
-        _hasPlayedRow = false;
-        _firstVisitTimes = new double[_song.Length * _song.RowsPerPattern];
-        Array.Fill(_firstVisitTimes, double.NaN);
-        _firstVisitSpeeds = new int[_firstVisitTimes.Length];
-        _firstVisitTempos = new int[_firstVisitTimes.Length];
-        _channelSamples = _channelSamplesEnabled ? CreateChannelSamples() : null;
+        snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+        Volatile.Write(ref snapshotsCount, 0);
+        Volatile.Write(ref outputFrames, 0);
+        framesAtPlayStart = 0;
+        songTime = 0;
+        hasEnded = false;
+        positionJumped = false;
+        playedRows = Array.Empty<PlayedRow>();
+        hasPlayedRow = false;
+        firstVisitTimes = new double[this.song.Length * this.song.RowsPerPattern];
+        Array.Fill(firstVisitTimes, double.NaN);
+        firstVisitSpeeds = new int[firstVisitTimes.Length];
+        firstVisitTempos = new int[firstVisitTimes.Length];
+        channelSamples = channelSamplesEnabled ? CreateChannelSamples() : null;
 
-        if (_analysisOnly is false)
+        if (analysisOnly is false)
         {
             AnalyzeSong();
         }
 
         // If we're playying in surround then clear the delay buffers
-        if (_channelsKind == ChannelsVariation.Surround)
+        if (this.channelsKind == ChannelsVariation.Surround)
         {
-            _bufferOfLeftChannel = new int[_surroundSoundDelay];
-            _bufferOfRightChannel = new int[_surroundSoundDelay];
-            for (var i = 0; i < _surroundSoundDelay; i++)
+            bufferOfLeftChannel = new int[surroundSoundDelay];
+            bufferOfRightChannel = new int[surroundSoundDelay];
+            for (var i = 0; i < surroundSoundDelay; i++)
             {
-                _bufferOfLeftChannel[i] = 0;
-                _bufferOfRightChannel[i] = 0;
+                bufferOfLeftChannel[i] = 0;
+                bufferOfRightChannel[i] = 0;
             }
         }
     }
@@ -284,17 +284,17 @@ public sealed partial class ModPlay
     /// <inheritdoc />
     public bool ChannelSamplesEnabled
     {
-        get => _channelSamplesEnabled;
+        get => channelSamplesEnabled;
         set
         {
-            _channelSamplesEnabled = value;
+            channelSamplesEnabled = value;
             if (value is false)
             {
-                _channelSamples = null;
+                channelSamples = null;
             }
-            else if (_channelSamples is null && _song is not null)
+            else if (channelSamples is null && song is not null)
             {
-                _channelSamples = CreateChannelSamples();
+                channelSamples = CreateChannelSamples();
             }
         }
     }
@@ -303,7 +303,7 @@ public sealed partial class ModPlay
     public bool CopyChannelSamples(int trackNumber, Span<short> destination)
     {
         ValidTrack(trackNumber);
-        var channelSamples = _channelSamples;
+        var channelSamples = this.channelSamples;
         if (channelSamples is null)
         {
             destination.Clear();
@@ -331,7 +331,7 @@ public sealed partial class ModPlay
     private short[][] CreateChannelSamples()
     {
         var length = (int) BitOperations.RoundUpToPowerOf2((uint) WaveFormat.SampleRate);
-        var channelSamples = new short[_song.NumberOfTracks][];
+        var channelSamples = new short[song.NumberOfTracks][];
         for (var track = 0; track < channelSamples.Length; track++)
         {
             channelSamples[track] = new short[length];
@@ -345,7 +345,7 @@ public sealed partial class ModPlay
     /// </summary>
     private void ClearChannelSamples(int trackNumber, long startFrame, int count)
     {
-        var channelSamples = _channelSamples;
+        var channelSamples = this.channelSamples;
         if (channelSamples is not null)
         {
             ClearRing(channelSamples[trackNumber], startFrame, count);
@@ -367,8 +367,8 @@ public sealed partial class ModPlay
     public PlaybackSnapshot? GetPlaybackSnapshot()
     {
         // Pole se lokálně zkopíruje: PrepareToPlay ho může vyměnit.
-        var snapshots = _snapshots;
-        var count = Volatile.Read(ref _snapshotsCount);
+        var snapshots = this.snapshots;
+        var count = Volatile.Read(ref snapshotsCount);
         if (count == 0)
         {
             return null;
@@ -403,14 +403,14 @@ public sealed partial class ModPlay
     /// </summary>
     private long GetPlayedFrame()
     {
-        var renderedFrames = Volatile.Read(ref _outputFrames);
-        if (_wavePlayer is not IWavePosition position)
+        var renderedFrames = Volatile.Read(ref outputFrames);
+        if (wavePlayer is not IWavePosition position)
         {
             return renderedFrames;
         }
 
         var blockAlign = position.OutputWaveFormat?.BlockAlign ?? WaveFormat.BlockAlign;
-        var playedFrames = _framesAtPlayStart + position.GetPosition() / blockAlign;
+        var playedFrames = framesAtPlayStart + position.GetPosition() / blockAlign;
         return Math.Min(playedFrames, renderedFrames);
     }
 
@@ -420,11 +420,11 @@ public sealed partial class ModPlay
     /// </summary>
     private void RememberPlayedRow(int order, int row)
     {
-        var keep = Math.Min(_playedRows.Length, PlayedRowsHistoryLength - 1);
+        var keep = Math.Min(playedRows.Length, PlayedRowsHistoryLength - 1);
         var history = new PlayedRow[keep + 1];
-        Array.Copy(_playedRows, _playedRows.Length - keep, history, 0, keep);
+        Array.Copy(playedRows, playedRows.Length - keep, history, 0, keep);
         history[keep] = new PlayedRow(order, row);
-        _playedRows = history;
+        playedRows = history;
     }
 
     /// <summary>
@@ -432,40 +432,40 @@ public sealed partial class ModPlay
     /// </summary>
     private void PublishSnapshot(long outputFrame)
     {
-        var channels = new ChannelSnapshot[_song.NumberOfTracks];
+        var channels = new ChannelSnapshot[song.NumberOfTracks];
         for (var track = 0; track < channels.Length; track++)
         {
-            var trackData = _trackData[track];
+            var trackData = this.trackData[track];
             channels[track] = new ChannelSnapshot(
                 trackData.InstrumentNumber,
                 trackData.Period_tuned,
                 trackData.MixVolume,
-                _song.Channels[track].IsOn,
+                song.Channels[track].IsOn,
                 trackData.PatternLoopLabel,
                 trackData.PatternLoopCount);
         }
 
-        // _order a _row jsou po zpracování řádku už pozice, kterou přehrávač zahraje jako další (skoky, smyčky
+        // order a row jsou po zpracování řádku už pozice, kterou přehrávač zahraje jako další (skoky, smyčky
         // i zpoždění patternu jsou v nich započtené).
         var snapshot = new PlaybackSnapshot(
             outputFrame,
             LastPlayedOrder,
-            _song.Orders[LastPlayedOrder],
+            song.Orders[LastPlayedOrder],
             LastPlayedRow,
-            _tick,
-            _speed,
-            _beatsPerMinute,
-            ToTimeSpan(_songTime),
-            _hasEnded,
+            tick,
+            speed,
+            beatsPerMinute,
+            ToTimeSpan(songTime),
+            hasEnded,
             channels,
-            _order,
-            _row,
-            _playedRows);
+            order,
+            row,
+            playedRows);
 
         // Nejdřív snímek, pak počet: UI, které čte souběžně, nikdy nedostane počet bez snímku.
-        var index = _snapshotsCount;
-        Volatile.Write(ref _snapshots[index & (SnapshotHistoryLength - 1)], snapshot);
-        Volatile.Write(ref _snapshotsCount, index + 1);
+        var index = snapshotsCount;
+        Volatile.Write(ref snapshots[index & (SnapshotHistoryLength - 1)], snapshot);
+        Volatile.Write(ref snapshotsCount, index + 1);
     }
 
     /// <summary>
@@ -482,7 +482,7 @@ public sealed partial class ModPlay
     /// </summary>
     private double TickSeconds()
     {
-        return 2.5 / _beatsPerMinute;
+        return 2.5 / beatsPerMinute;
     }
 
     /// <summary>
@@ -492,9 +492,9 @@ public sealed partial class ModPlay
     /// </summary>
     private int NextTickSamples()
     {
-        _tickSamplesFraction += WaveFormat.SampleRate * 5.0 / (_beatsPerMinute * 2);
-        var samples = (int) _tickSamplesFraction;
-        _tickSamplesFraction -= samples;
+        tickSamplesFraction += WaveFormat.SampleRate * 5.0 / (beatsPerMinute * 2);
+        var samples = (int) tickSamplesFraction;
+        tickSamplesFraction -= samples;
         return samples;
     }
 

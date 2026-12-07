@@ -5,14 +5,12 @@ public static class SongConstants
     public const int VolumeMin = 0;
     public const int VolumeMax = 64;
 
-    internal static IReadOnlyDictionary<int, int> PeriodsIndex => _periodsIndex;
+    internal static IReadOnlyDictionary<int, int> PeriodsIndex { get; }
 
     static SongConstants()
     {
-        _periodsIndex = CreatePeriodIndex();
+        PeriodsIndex = CreatePeriodIndex();
     }
-
-    private static readonly Dictionary<int, int> _periodsIndex;
 
     /// <summary>
     ///     Creates a quick seek and get index by period.

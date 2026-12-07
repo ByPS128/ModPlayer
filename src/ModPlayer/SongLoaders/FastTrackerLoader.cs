@@ -22,11 +22,11 @@ public sealed class FastTrackerLoader : ModLoader
 
     protected override void SetupBasicProperties()
     {
-        _song.SourceFormat = "FastTracker";
-        _song.InstrumentsCount = 32;
-        _song.RowsPerPattern = 64;
-        _song.OrdersCount = 128;
-        _song.NumberOfTracks = _song.Mark switch
+        song.SourceFormat = "FastTracker";
+        song.InstrumentsCount = 32;
+        song.RowsPerPattern = 64;
+        song.OrdersCount = 128;
+        song.NumberOfTracks = song.Mark switch
         {
             "4CHN" => 4,
             "6CHN" => 6,
@@ -34,7 +34,7 @@ public sealed class FastTrackerLoader : ModLoader
             "12CN" => 12,
             "16CN" => 16,
             "32CN" => 32,
-            _      => throw new ApplicationException($"Unsupported FastTracker file format: '{_song.Mark}'.")
+            _      => throw new ApplicationException($"Unsupported FastTracker file format: '{song.Mark}'.")
         };
     }
 }

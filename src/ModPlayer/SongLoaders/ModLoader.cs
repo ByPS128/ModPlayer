@@ -29,11 +29,11 @@ public class ModLoader : Loaderbase, ISongLoader
         }
 
         var index = 0;
-        _song.Mark = Encoding.ASCII.GetString(songData.Slice(1080, 4));
-        _song.Name = Encoding.ASCII.GetString(songData.Slice(index, 20));
+        song.Mark = Encoding.ASCII.GetString(songData.Slice(1080, 4));
+        song.Name = Encoding.ASCII.GetString(songData.Slice(index, 20));
         index += 20;
 
-        _song.TrackData = new TrackData[_song.NumberOfTracks];
+        song.TrackData = new TrackData[song.NumberOfTracks];
         SetupBasicProperties();
         SetupChannels();
         ParseInstruments(songData, ref index);
@@ -42,58 +42,58 @@ public class ModLoader : Loaderbase, ISongLoader
         ParsePatterns(songData, ref index);
         LoadInstruments(songData, index);
 
-        return _song;
+        return song;
     }
 
     protected void SetupChannels()
     {
-        _song.Channels = new ChannelData[_song.NumberOfTracks];
-        for (var i = 0; i < _song.NumberOfTracks; i++)
+        song.Channels = new ChannelData[song.NumberOfTracks];
+        for (var i = 0; i < song.NumberOfTracks; i++)
         {
-            _song.Channels[i] = new ChannelData();
+            song.Channels[i] = new ChannelData();
         }
     }
     
     protected virtual void SetupBasicProperties()
     {
-        _song.SourceFormat = "Protracker";
-        _song.NumberOfTracks = 4;
-        _song.RowsPerPattern = 64;
-        _song.InstrumentsCount = 32;
-        _song.OrdersCount = 128;
+        song.SourceFormat = "Protracker";
+        song.NumberOfTracks = 4;
+        song.RowsPerPattern = 64;
+        song.InstrumentsCount = 32;
+        song.OrdersCount = 128;
     }
 
     protected void ParseInstruments(Span<byte> songData, ref int index)
     {
         // Read in all the instrument headers - instrument #0 is ignored !
-        _song.Instruments = new Instrument[_song.InstrumentsCount];
+        song.Instruments = new Instrument[song.InstrumentsCount];
         // Initialize instrument #0 as empty to prevent null reference
-        _song.Instruments[0] = new Instrument { Data = Array.Empty<byte>(), Length = 0 };
-        for (var i = 1; i < _song.InstrumentsCount; i++)
+        song.Instruments[0] = new Instrument { Data = Array.Empty<byte>(), Length = 0 };
+        for (var i = 1; i < song.InstrumentsCount; i++)
         {
             // Read the instrument name
-            _song.Instruments[i] = new Instrument();
-            _song.Instruments[i].Name = Encoding.ASCII.GetString(songData.Slice(index, 22));
+            song.Instruments[i] = new Instrument();
+            song.Instruments[i].Name = Encoding.ASCII.GetString(songData.Slice(index, 22));
             index += 22;
     
             // Read remaining info about instrument
-            _song.Instruments[i].Length = ReadAmigaWord(songData, ref index);
-            _song.Instruments[i].FineTune = songData[index++];
-            if (_song.Instruments[i].FineTune > 7)
+            song.Instruments[i].Length = ReadAmigaWord(songData, ref index);
+            song.Instruments[i].FineTune = songData[index++];
+            if (song.Instruments[i].FineTune > 7)
             {
-                _song.Instruments[i].FineTune -= 16;
+                song.Instruments[i].FineTune -= 16;
             }
     
             // Hlasitost nad 64 by při přehrání indexovala mimo tabulku hlasitostí, ProTracker ji omezí na 64.
-            _song.Instruments[i].Volume = Math.Min((int) songData[index++], SongConstants.VolumeMax);
-            _song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
-            _song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
-            _song.Instruments[i].LoopEnd = _song.Instruments[i].LoopStart + _song.Instruments[i].LoopLength;
+            song.Instruments[i].Volume = Math.Min((int) songData[index++], SongConstants.VolumeMax);
+            song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
+            song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
+            song.Instruments[i].LoopEnd = song.Instruments[i].LoopStart + song.Instruments[i].LoopLength;
     
             // Fix loop end in case it goes too far
-            if (_song.Instruments[i].LoopEnd > _song.Instruments[i].Length)
+            if (song.Instruments[i].LoopEnd > song.Instruments[i].Length)
             {
-                _song.Instruments[i].LoopEnd = _song.Instruments[i].Length;
+                song.Instruments[i].LoopEnd = song.Instruments[i].Length;
             }
         }
     }
@@ -101,37 +101,37 @@ public class ModLoader : Loaderbase, ISongLoader
     protected void ReadSongData(Span<byte> modFileDataSpan, ref int index)
     {
         // Read in song data
-        _song.Length = modFileDataSpan[index++];
+        song.Length = modFileDataSpan[index++];
         index++; // Skip over this byte, it's no longer used
-        _song.PatternsCount = 0;
-        _song.Orders = new int[_song.OrdersCount];
-        for (var i = 0; i < _song.OrdersCount; i++)
+        song.PatternsCount = 0;
+        song.Orders = new int[song.OrdersCount];
+        for (var i = 0; i < song.OrdersCount; i++)
         {
-            _song.Orders[i] = modFileDataSpan[index++];
-            _song.PatternsCount = Math.Max(_song.PatternsCount, _song.Orders[i]);
+            song.Orders[i] = modFileDataSpan[index++];
+            song.PatternsCount = Math.Max(song.PatternsCount, song.Orders[i]);
         }
     
-        _song.PatternsCount++;
+        song.PatternsCount++;
     }
 
     protected void ParsePatterns(Span<byte> modFileDataSpan, ref int index)
     {
         // Load in the pattern data
-        _song.Patterns = new Pattern[_song.PatternsCount];
-        for (var pattern = 0; pattern < _song.PatternsCount; pattern++)
+        song.Patterns = new Pattern[song.PatternsCount];
+        for (var pattern = 0; pattern < song.PatternsCount; pattern++)
         {
             // Set the number of rows for this pattern, for mods it's always 64
-            _song.Patterns[pattern] = new Pattern();
-            _song.Patterns[pattern].Row = new RowData[_song.RowsPerPattern];
+            song.Patterns[pattern] = new Pattern();
+            song.Patterns[pattern].Row = new RowData[song.RowsPerPattern];
     
             // Loop through each row
-            for (var row = 0; row < _song.RowsPerPattern; row++)
+            for (var row = 0; row < song.RowsPerPattern; row++)
             {
                 // Set the number of notes for this pattern
-                _song.Patterns[pattern].Row[row] = new RowData();
-                _song.Patterns[pattern].Row[row].Note = new NoteData[_song.NumberOfTracks];
+                song.Patterns[pattern].Row[row] = new RowData();
+                song.Patterns[pattern].Row[row].Note = new NoteData[song.NumberOfTracks];
 
-                ParseRowNotes(modFileDataSpan, _song.Patterns[pattern].Row[row].Note, ref index);
+                ParseRowNotes(modFileDataSpan, song.Patterns[pattern].Row[row].Note, ref index);
             }
         }
     }
@@ -139,7 +139,7 @@ public class ModLoader : Loaderbase, ISongLoader
     protected void ParseRowNotes(Span<byte> modFileDataSpan, NoteData[] notes, ref int index)
     {
         // Loop through each note
-        for (var note = 0; note < _song.NumberOfTracks; note++)
+        for (var note = 0; note < song.NumberOfTracks; note++)
         {
             notes[note] = ParseTrackNote(modFileDataSpan, ref index);
         }
@@ -189,26 +189,26 @@ public class ModLoader : Loaderbase, ISongLoader
     private void LoadInstruments(Span<byte> modFileDataSpan, int index)
     {
         // Load in the instrument data
-        for (var i = 1; i < _song.InstrumentsCount; i++)
+        for (var i = 1; i < song.InstrumentsCount; i++)
         {
-            if (_song.Instruments[i].Length == 0)
+            if (song.Instruments[i].Length == 0)
             {
                 continue;
             }
     
-            var sourceSpan = modFileDataSpan.Slice(index, _song.Instruments[i].Length);
-            var instrumentRawData = new byte[_song.Instruments[i].Length + 1]; // Allocate extra byte for anti-aliasing
+            var sourceSpan = modFileDataSpan.Slice(index, song.Instruments[i].Length);
+            var instrumentRawData = new byte[song.Instruments[i].Length + 1]; // Allocate extra byte for anti-aliasing
             sourceSpan.CopyTo(instrumentRawData); 
-            instrumentRawData[_song.Instruments[i].Length] = instrumentRawData[_song.Instruments[i].Length - 1];    
-            _song.Instruments[i].Data = instrumentRawData; // Assign the processed data back to the instrument
+            instrumentRawData[song.Instruments[i].Length] = instrumentRawData[song.Instruments[i].Length - 1];    
+            song.Instruments[i].Data = instrumentRawData; // Assign the processed data back to the instrument
 
             // Correct the loop end if needed.
-            if (_song.Instruments[i].LoopEnd > _song.Instruments[i].Length)
+            if (song.Instruments[i].LoopEnd > song.Instruments[i].Length)
             {
-                _song.Instruments[i].LoopEnd = _song.Instruments[i].Length;
+                song.Instruments[i].LoopEnd = song.Instruments[i].Length;
             }
    
-            index += _song.Instruments[i].Length;
+            index += song.Instruments[i].Length;
         }
     }
 }

@@ -2,30 +2,30 @@
 
 public class Equalizer
 {
-    private readonly int _sampleRate;
+    private readonly int sampleRate;
 
     // Filtr si pamatuje předchozí vzorky, proto má každý kanál vlastní sadu; se společnou sadou by se do jednoho
     // kanálu promítal druhý.
-    private readonly BiQuadFilter[] _leftFilters;
-    private readonly BiQuadFilter[] _rightFilters;
+    private readonly BiQuadFilter[] leftFilters;
+    private readonly BiQuadFilter[] rightFilters;
 
     // Zisky pásem v dB; filtr samotný je zpátky nevydá a UI je potřebuje pro posuvníky.
-    private readonly float[] _gains;
+    private readonly float[] gains;
 
     public bool IsActive { get; set; }
 
     /// <summary>
     ///     Počet pásem ekvalizéru.
     /// </summary>
-    public int BandsCount => _gains.Length;
+    public int BandsCount => gains.Length;
 
     public Equalizer(int sampleRate, int numberOfBands)
     {
         IsActive = true;
-        _sampleRate = sampleRate;
-        _leftFilters = new BiQuadFilter[numberOfBands];
-        _rightFilters = new BiQuadFilter[numberOfBands];
-        _gains = new float[numberOfBands];
+        this.sampleRate = sampleRate;
+        leftFilters = new BiQuadFilter[numberOfBands];
+        rightFilters = new BiQuadFilter[numberOfBands];
+        gains = new float[numberOfBands];
 
         // Inicializace filtrů s neutrálním ziskem (0 dB)
         for (int i = 0; i < numberOfBands; i++)
@@ -37,7 +37,7 @@ public class Equalizer
     // Nastavení zisku pro pásmo
     public void SetGain(int bandIndex, float gain)
     {
-        if (bandIndex < 0 || bandIndex >= _leftFilters.Length)
+        if (bandIndex < 0 || bandIndex >= leftFilters.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
@@ -50,12 +50,12 @@ public class Equalizer
     /// </summary>
     public float GetGain(int bandIndex)
     {
-        if (bandIndex < 0 || bandIndex >= _gains.Length)
+        if (bandIndex < 0 || bandIndex >= gains.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
 
-        return _gains[bandIndex];
+        return gains[bandIndex];
     }
 
     /// <summary>
@@ -63,22 +63,22 @@ public class Equalizer
     /// </summary>
     public float GetBandFrequency(int bandIndex)
     {
-        if (bandIndex < 0 || bandIndex >= _gains.Length)
+        if (bandIndex < 0 || bandIndex >= gains.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
 
-        return GetFrequencyForBand(bandIndex, _gains.Length);
+        return GetFrequencyForBand(bandIndex, gains.Length);
     }
 
     // Filtry pásma se navrhují pro vzorkovací frekvenci přehrávače, jinak by pásmo leželo jinde, než má.
     // Vlákno zvuku čte filtry souběžně: nový filtr se proto celý sestaví a teprve pak se vymění reference.
     private void SetBandFilters(int bandIndex, float gain)
     {
-        float frequency = GetFrequencyForBand(bandIndex, _leftFilters.Length);
-        _leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
-        _rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(_sampleRate, frequency, 0.7f, gain);
-        _gains[bandIndex] = gain;
+        float frequency = GetFrequencyForBand(bandIndex, leftFilters.Length);
+        leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
+        rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
+        gains[bandIndex] = gain;
     }
 
     // Aplikace ekvalizéru na buffer
@@ -122,10 +122,10 @@ public class Equalizer
             float rightSample = rightChannelBuffer[i];
 
             // Aplikace filtrů na vzorky
-            for (int j = 0; j < _leftFilters.Length; j++)
+            for (int j = 0; j < leftFilters.Length; j++)
             {
-                leftSample = _leftFilters[j].Transform(leftSample);
-                rightSample = _rightFilters[j].Transform(rightSample);
+                leftSample = leftFilters[j].Transform(leftSample);
+                rightSample = rightFilters[j].Transform(rightSample);
             }
 
             // Uložíme nový výsledek zpět do bufferu

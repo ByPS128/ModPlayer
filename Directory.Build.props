@@ -1,0 +1,10 @@
+<Project>
+
+    <!-- Pravidla stylu z .editorconfig (pojmenování, bloky, prázdné řádky, var) hlídá i build: porušení se závažností
+         error build zastaví. Závažnost se nastavuje řádkem dotnet_diagnostic.<ID>.severity, zápis
+         "volba = hodnota:error" build ignoruje. -->
+    <PropertyGroup>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    </PropertyGroup>
+
+</Project>

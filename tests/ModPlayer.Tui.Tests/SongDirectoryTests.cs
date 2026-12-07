@@ -4,23 +4,23 @@ namespace ModPlayer.Tui.Tests;
 
 public sealed class SongDirectoryTests : IDisposable
 {
-    private readonly string _directory = Directory.CreateTempSubdirectory("modplayer-tui-").FullName;
+    private readonly string directory = Directory.CreateTempSubdirectory("modplayer-tui-").FullName;
 
     public void Dispose()
     {
-        Directory.Delete(_directory, recursive: true);
+        Directory.Delete(directory, recursive: true);
     }
 
     // Výběr ukazuje „..“, pak složky a pak soubory, obojí podle abecedy. Chrání orientaci ve výběru skladby.
     [Fact]
     public void List_ParentThenDirectoriesThenFiles()
     {
-        Directory.CreateDirectory(Path.Combine(_directory, "Zeta"));
-        Directory.CreateDirectory(Path.Combine(_directory, "alpha"));
-        File.WriteAllText(Path.Combine(_directory, "b.mod"), string.Empty);
-        File.WriteAllText(Path.Combine(_directory, "A.s3m"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(directory, "Zeta"));
+        Directory.CreateDirectory(Path.Combine(directory, "alpha"));
+        File.WriteAllText(Path.Combine(directory, "b.mod"), string.Empty);
+        File.WriteAllText(Path.Combine(directory, "A.s3m"), string.Empty);
 
-        var entries = SongDirectory.List(_directory, _ => true);
+        var entries = SongDirectory.List(directory, _ => true);
 
         entries.Select(entry => entry.Kind).Should().Equal(
             DirectoryEntryKind.Parent, DirectoryEntryKind.Directory, DirectoryEntryKind.Directory, DirectoryEntryKind.File, DirectoryEntryKind.File);
@@ -32,10 +32,10 @@ public sealed class SongDirectoryTests : IDisposable
     [Fact]
     public void List_UnsupportedFile_IsMarked()
     {
-        File.WriteAllText(Path.Combine(_directory, "song.mod"), string.Empty);
-        File.WriteAllText(Path.Combine(_directory, "song.s3m"), string.Empty);
+        File.WriteAllText(Path.Combine(directory, "song.mod"), string.Empty);
+        File.WriteAllText(Path.Combine(directory, "song.s3m"), string.Empty);
 
-        var entries = SongDirectory.List(_directory, path => path.EndsWith(".mod"));
+        var entries = SongDirectory.List(directory, path => path.EndsWith(".mod"));
 
         var unsupported = entries.Single(entry => entry.Path.EndsWith(".s3m"));
         unsupported.IsSupported.Should().BeFalse();

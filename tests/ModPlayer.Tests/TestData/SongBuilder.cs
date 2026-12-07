@@ -12,17 +12,17 @@ internal sealed class SongBuilder
     private const int InstrumentsCount = 32;
     private const int OrdersCount = 128;
 
-    private readonly int _numberOfTracks;
-    private readonly Instrument[] _instruments = new Instrument[InstrumentsCount];
-    private readonly List<Pattern> _patterns = new();
-    private int[]? _orders;
+    private readonly int numberOfTracks;
+    private readonly Instrument[] instruments = new Instrument[InstrumentsCount];
+    private readonly List<Pattern> patterns = new();
+    private int[]? orders;
 
     public SongBuilder(int numberOfTracks = 4)
     {
-        _numberOfTracks = numberOfTracks;
+        this.numberOfTracks = numberOfTracks;
         for (var i = 0; i < InstrumentsCount; i++)
         {
-            _instruments[i] = new Instrument { Name = string.Empty, Data = Array.Empty<byte>() };
+            instruments[i] = new Instrument { Name = string.Empty, Data = Array.Empty<byte>() };
         }
     }
 
@@ -31,7 +31,7 @@ internal sealed class SongBuilder
     /// </summary>
     public SongBuilder WithInstrument(int number, byte[] data, int volume = 64, int loopStart = 0, int loopLength = 0)
     {
-        _instruments[number] = new Instrument
+        instruments[number] = new Instrument
         {
             Name = $"instrument {number}",
             Length = data.Length,
@@ -71,13 +71,13 @@ internal sealed class SongBuilder
     /// </summary>
     public SongBuilder WithOrders(params int[] orders)
     {
-        _orders = orders;
+        this.orders = orders;
         return this;
     }
 
     public Song Build()
     {
-        var orders = _orders ?? Enumerable.Range(0, Math.Max(1, _patterns.Count)).ToArray();
+        var orders = this.orders ?? Enumerable.Range(0, Math.Max(1, patterns.Count)).ToArray();
         foreach (var pattern in orders)
         {
             GetPattern(pattern);
@@ -91,17 +91,17 @@ internal sealed class SongBuilder
             Mark = "M.K.",
             Name = "test song",
             SourceFormat = "Test",
-            NumberOfTracks = _numberOfTracks,
+            NumberOfTracks = numberOfTracks,
             RowsPerPattern = RowsPerPattern,
             InstrumentsCount = InstrumentsCount,
             OrdersCount = OrdersCount,
             TrackData = Array.Empty<TrackData>(),
-            Channels = Enumerable.Range(0, _numberOfTracks).Select(_ => new ChannelData()).ToArray(),
-            Instruments = _instruments,
+            Channels = Enumerable.Range(0, numberOfTracks).Select(_ => new ChannelData()).ToArray(),
+            Instruments = instruments,
             Length = orders.Length,
-            PatternsCount = _patterns.Count,
+            PatternsCount = patterns.Count,
             Orders = allOrders,
-            Patterns = _patterns.ToArray()
+            Patterns = patterns.ToArray()
         };
     }
 
@@ -129,22 +129,22 @@ internal sealed class SongBuilder
 
     private Pattern GetPattern(int index)
     {
-        while (_patterns.Count <= index)
+        while (patterns.Count <= index)
         {
             var rows = new RowData[RowsPerPattern];
             for (var row = 0; row < RowsPerPattern; row++)
             {
                 rows[row] = new RowData
                 {
-                    Note = Enumerable.Range(0, _numberOfTracks)
+                    Note = Enumerable.Range(0, numberOfTracks)
                         .Select(_ => new NoteData { Period = -1, PeriodIndex = -1 })
                         .ToArray()
                 };
             }
 
-            _patterns.Add(new Pattern { Row = rows });
+            patterns.Add(new Pattern { Row = rows });
         }
 
-        return _patterns[index];
+        return patterns[index];
     }
 }

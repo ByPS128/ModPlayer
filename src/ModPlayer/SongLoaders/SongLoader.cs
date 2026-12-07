@@ -7,7 +7,7 @@ public static class SongLoader
     // Loader skládá skladbu do své instance, proto se pro každé načtení vytváří nový. Sdílená instance by druhým
     // načtením přepsala skladbu vrácenou z prvního a souběžná načtení by si skladbu navzájem rozbila.
     // Pořadí je priorita: UnicLoader nemá v souboru značku formátu, proto je poslední.
-    private static readonly Func<ISongLoader>[] _loaderFactories =
+    private static readonly Func<ISongLoader>[] LoaderFactories =
     {
         () => new ModLoader(),
         () => new FastTrackerLoader(),
@@ -39,7 +39,7 @@ public static class SongLoader
 
     private static ISongLoader GetLoader(Span<byte> songData)
     {
-        foreach (var createLoader in _loaderFactories)
+        foreach (var createLoader in LoaderFactories)
         {
             var loader = createLoader();
             if (loader.CanHandle(songData))

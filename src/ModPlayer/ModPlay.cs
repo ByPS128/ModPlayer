@@ -15,76 +15,76 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     private const int FractionalBits = 10;
 
-    private Song _song = null!; // Do PrepareToPlay null
-    private int _masterVolume;
-    private int _beatsPerMinute; // Beats-per-minute...controls length of each tick
-    private int[] _bufferOfLeftChannel; // Used to delay the left tracks when they're played to the right channel
-    private int[] _bufferOfRightChannel; // Used to delay the right tracks when they're played to the left channel
-    private ChannelsVariation _channelsKind;
-    private RowData _currentRow; // Pointer to the current row being played
-    private int _order; // Current order being played
-    private int _patternDelay; // The number of repetitions of the same row of the pattern.
-    private int _row; // Current row being played
-    private int _speed; // Speed of mod being played
-    private int _stereoPanValue;
-    private bool _isCurrentlyPlaying;
-    private bool _isPaused;
+    private Song song = null!; // Do PrepareToPlay null
+    private int masterVolume;
+    private int beatsPerMinute; // Beats-per-minute...controls length of each tick
+    private int[] bufferOfLeftChannel; // Used to delay the left tracks when they're played to the right channel
+    private int[] bufferOfRightChannel; // Used to delay the right tracks when they're played to the left channel
+    private ChannelsVariation channelsKind;
+    private RowData currentRow; // Pointer to the current row being played
+    private int order; // Current order being played
+    private int patternDelay; // The number of repetitions of the same row of the pattern.
+    private int row; // Current row being played
+    private int speed; // Speed of mod being played
+    private int stereoPanValue;
+    private bool isCurrentlyPlaying;
+    private bool isPaused;
 
     /// <summary>
     ///     Surround sound is accomplished in part by mixing each channel into the other channel with a small
     ///     delay. The DELAY constant determines how many samples long that delay should be. I keep this
     ///     delay value fixed at about 23ms. Play around with it to get different effects.
     /// </summary>
-    private int _surroundSoundDelay;
+    private int surroundSoundDelay;
 
-    private int _tick; // Current tick number (there are "_speed" ticks between each row)
-    private int _tickSamplesLeft; // Number of samples left to mix for the current tick
-    private double _tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
-    private TrackData[] _trackData = null!; // Stores info for each track being played
-    private IWavePlayer? _wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
-    private readonly Func<IWavePlayer> _wavePlayerFactory;
+    private int tick; // Current tick number (there are "speed" ticks between each row)
+    private int tickSamplesLeft; // Number of samples left to mix for the current tick
+    private double tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
+    private TrackData[] trackData = null!; // Stores info for each track being played
+    private IWavePlayer? wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
+    private readonly Func<IWavePlayer> wavePlayerFactory;
 
     // Příkazy z jiných vláken, které mění pozici přehrávání; provede je vlákno zvuku na hranici ticku.
-    private readonly ConcurrentQueue<Action> _pendingCommands = new();
+    private readonly ConcurrentQueue<Action> pendingCommands = new();
 
     // Historie snímků přehrávání jako kruhový buffer (délka je mocnina dvou). Musí pokrýt buffer zvukového výstupu:
     // 300 ms výchozí latence NAudio je při nejrychlejším tempu (BPM 255, tick 9,8 ms) 31 ticků.
     private const int SnapshotHistoryLength = 256;
-    private PlaybackSnapshot?[] _snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
-    private long _snapshotsCount; // Počet snímků vydaných od PrepareToPlay
-    private long _outputFrames; // Počet snímků výstupu vydaných z Read od PrepareToPlay
-    private long _framesAtPlayStart; // _outputFrames ve chvíli, kdy začal hrát současný zvukový výstup
-    private double _songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
-    private bool _hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
-    private bool _positionJumped; // Na příští pozici se jde skokem (Bxx, Dxx, konec seznamu orderů), ne dalším řádkem
+    private PlaybackSnapshot?[] snapshots = new PlaybackSnapshot?[SnapshotHistoryLength];
+    private long snapshotsCount; // Počet snímků vydaných od PrepareToPlay
+    private long outputFrames; // Počet snímků výstupu vydaných z Read od PrepareToPlay
+    private long framesAtPlayStart; // outputFrames ve chvíli, kdy začal hrát současný zvukový výstup
+    private double songTime; // Čas skladby v sekundách na začátku ticku, který se bude zpracovávat
+    private bool hasEnded; // Skladba skončila (jen bez opakování), vydává se ticho
+    private bool positionJumped; // Na příští pozici se jde skokem (Bxx, Dxx, konec seznamu orderů), ne dalším řádkem
 
     // Řádky, které opravdu hrály před hraným řádkem (pro plynulé pattern view), a jestli už nějaký řádek hraje.
     private const int PlayedRowsHistoryLength = 64;
-    private PlayedRow[] _playedRows = Array.Empty<PlayedRow>();
-    private bool _hasPlayedRow;
-    private double[] _firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
-    private double[]? _timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
+    private PlayedRow[] playedRows = Array.Empty<PlayedRow>();
+    private bool hasPlayedRow;
+    private double[] firstVisitTimes = Array.Empty<double>(); // Čas první návštěvy pozice (order * řádky + řádek), NaN = nehrála
+    private double[]? timeline; // Časy prvních návštěv z průchodu nanečisto: čas každé pozice v celé skladbě
 
     // Speed a tempo, se kterými pozice při první návštěvě začíná (před efekty jejího řádku), a totéž z průchodu
     // nanečisto: skok na order je podle nich nastaví.
-    private int[] _firstVisitSpeeds = Array.Empty<int>();
-    private int[] _firstVisitTempos = Array.Empty<int>();
-    private int[]? _timelineSpeeds;
-    private int[]? _timelineTempos;
+    private int[] firstVisitSpeeds = Array.Empty<int>();
+    private int[] firstVisitTempos = Array.Empty<int>();
+    private int[]? timelineSpeeds;
+    private int[]? timelineTempos;
 
     // Speed a tempo na začátku skladby (ProTracker).
     private const int DefaultSpeed = 6;
     private const int DefaultTempo = 125;
 
     // Průchod nanečisto, který počítá délku skladby: nevydává snímky a nemá zvukový výstup.
-    private readonly bool _analysisOnly;
+    private readonly bool analysisOnly;
 
     // Vzorky jednotlivých kanálů pro UI (osciloskop, VU): kruhový buffer na kanál, index = pozice ve výstupu & maska.
     // Null, dokud nejsou zapnuté, aby mixer bez UI nic nestál.
-    private bool _channelSamplesEnabled;
-    private short[][]? _channelSamples;
+    private bool channelSamplesEnabled;
+    private short[][]? channelSamples;
 
-    private int[][] _volumeTable = null!;
+    private int[][] volumeTable = null!;
 
     internal int NumberOfBands = 0;
     internal Equalizer? Equalizer;
@@ -98,7 +98,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     internal ModPlay(Func<IWavePlayer> wavePlayerFactory)
     {
-        _wavePlayerFactory = wavePlayerFactory;
+        this.wavePlayerFactory = wavePlayerFactory;
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     private ModPlay(bool analysisOnly) : this(() => throw new InvalidOperationException("The song analysis has no sound output."))
     {
-        _analysisOnly = analysisOnly;
+        this.analysisOnly = analysisOnly;
     }
 
     public bool ResamplingEnabled { get; set; } = false;
@@ -137,7 +137,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     public void Play()
     {
         // See if I'm already playing
-        if (_isCurrentlyPlaying)
+        if (isCurrentlyPlaying)
         {
             // Z pauzy se pokračuje stejným výstupem, nový by zahodil buffer, který už mixer napočítal.
             Resume();
@@ -148,54 +148,54 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         Stop();
 
         // Nový výstup hlásí přehranou pozici od nuly; odpovídá místu, kam mixer došel teď.
-        _framesAtPlayStart = Volatile.Read(ref _outputFrames);
+        framesAtPlayStart = Volatile.Read(ref outputFrames);
 
         // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
-        _wavePlayer = _wavePlayerFactory();
-        _wavePlayer.Init(this);
-        _wavePlayer.Play();
-        _isCurrentlyPlaying = true;
+        wavePlayer = wavePlayerFactory();
+        wavePlayer.Init(this);
+        wavePlayer.Play();
+        isCurrentlyPlaying = true;
     }
 
     public void Stop()
     {
-        _wavePlayer?.Stop();
-        _wavePlayer?.Dispose();
-        _wavePlayer = null;
-        _isCurrentlyPlaying = false;
-        _isPaused = false;
+        wavePlayer?.Stop();
+        wavePlayer?.Dispose();
+        wavePlayer = null;
+        isCurrentlyPlaying = false;
+        isPaused = false;
     }
 
     /// <inheritdoc />
-    public bool IsPlaying => _isCurrentlyPlaying;
+    public bool IsPlaying => isCurrentlyPlaying;
 
     /// <inheritdoc />
-    public bool IsPaused => _isPaused;
+    public bool IsPaused => isPaused;
 
     /// <inheritdoc />
     public void Pause()
     {
-        if (_isCurrentlyPlaying is false || _isPaused || _wavePlayer is null)
+        if (isCurrentlyPlaying is false || isPaused || wavePlayer is null)
         {
             return;
         }
 
         // Výstup se jen pozastaví: zvukovka přestane hrát hned, ne až dohraje buffer, a pozice přehrávání zůstane.
-        _wavePlayer.Pause();
-        _isPaused = true;
+        wavePlayer.Pause();
+        isPaused = true;
     }
 
     /// <inheritdoc />
     public void Resume()
     {
-        if (_isPaused is false || _wavePlayer is null)
+        if (isPaused is false || wavePlayer is null)
         {
             return;
         }
 
         // NAudio obnoví pozastavený výstup voláním Play.
-        _wavePlayer.Play();
-        _isPaused = false;
+        wavePlayer.Play();
+        isPaused = false;
     }
 
     public WaveFormat WaveFormat { get; private set; }
@@ -284,45 +284,45 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         while (samplesToMix > 0)
         {
             // Only move on to the next tick if we finished mixing the last
-            if (_tickSamplesLeft == 0)
+            if (tickSamplesLeft == 0)
             {
                 ApplyPendingCommands();
 
-                if (_hasEnded is false)
+                if (hasEnded is false)
                 {
                     // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
-                    _tickSamplesLeft = NextTickSamples();
-                    ProcessTick(_outputFrames + currentPositionInOutputBuffer);
+                    tickSamplesLeft = NextTickSamples();
+                    ProcessTick(outputFrames + currentPositionInOutputBuffer);
                 }
             }
 
             // Po konci skladby (jen bez opakování) se vydává ticho. Tick se dál nepočítá a každé volání začíná na
             // hranici ticku, aby se prováděly příkazy: skok na order přehrávání znovu rozjede.
-            if (_hasEnded)
+            if (hasEnded)
             {
                 left.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
                 right.Slice(currentPositionInOutputBuffer, samplesToMix).Clear();
-                for (var track = 0; track < _song.NumberOfTracks; track++)
+                for (var track = 0; track < song.NumberOfTracks; track++)
                 {
-                    ClearChannelSamples(track, _outputFrames + currentPositionInOutputBuffer, samplesToMix);
+                    ClearChannelSamples(track, outputFrames + currentPositionInOutputBuffer, samplesToMix);
                 }
 
                 currentPositionInOutputBuffer += samplesToMix;
                 samplesToMix = 0;
-                _tickSamplesLeft = 0;
+                tickSamplesLeft = 0;
                 break;
             }
 
-            // Ok, so we know that we gotta mix '_tickSamplesLeft' samples into this buffer, see how much room we actually got
+            // Ok, so we know that we gotta mix 'tickSamplesLeft' samples into this buffer, see how much room we actually got
             // We will use a smaller number of samples.
-            var currentTickSamplesToMixCount = _tickSamplesLeft > samplesToMix ? samplesToMix : _tickSamplesLeft;
+            var currentTickSamplesToMixCount = tickSamplesLeft > samplesToMix ? samplesToMix : tickSamplesLeft;
 
             // Make a note that we've added this amount
-            _tickSamplesLeft -= currentTickSamplesToMixCount;
+            tickSamplesLeft -= currentTickSamplesToMixCount;
             samplesToMix -= currentTickSamplesToMixCount;
 
             // Now mix instruments samples into the right places in the buffers!
-            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount, _outputFrames + currentPositionInOutputBuffer);
+            MixTickChunk(left.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), right.Slice(currentPositionInOutputBuffer, currentTickSamplesToMixCount), currentTickSamplesToMixCount, outputFrames + currentPositionInOutputBuffer);
             currentPositionInOutputBuffer += currentTickSamplesToMixCount;
         }
 
@@ -339,7 +339,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         try
         {
             int i, j, k, l, thissample;
-            switch (_channelsKind)
+            switch (channelsKind)
             {
                 case ChannelsVariation.Mono:
                 {
@@ -359,11 +359,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         var leftSample = (left[i] >> sampleShift) + bias;
                         var rightSample = (right[i] >> sampleShift) + bias;
 
-                        if (_channelsKind == ChannelsVariation.StereoPan)
+                        if (channelsKind == ChannelsVariation.StereoPan)
                         {
                             // Oddělení kanálů 100 je plné stereo Amigy, 0 je mono (oba kanály dostanou průměr).
                             // Podíl protějšího kanálu je (100 - oddělení) / 200, celková hlasitost se nemění.
-                            var crossMix = 100 - _stereoPanValue;
+                            var crossMix = 100 - stereoPanValue;
                             var tempSample = leftSample;
                             leftSample = (leftSample * (200 - crossMix) + rightSample * crossMix) / 200;
                             rightSample = (rightSample * (200 - crossMix) + tempSample * crossMix) / 200;
@@ -377,15 +377,15 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 }
                 case ChannelsVariation.Surround:
                 {
-                    for (i = 0, j = 0; i < _surroundSoundDelay; i++, j += 2)
+                    for (i = 0, j = 0; i < surroundSoundDelay; i++, j += 2)
                     {
-                        thissample = ((left[i] + _bufferOfRightChannel[i]) >> sampleShift) + bias;
+                        thissample = ((left[i] + bufferOfRightChannel[i]) >> sampleShift) + bias;
                         mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
-                        thissample = ((right[i] + _bufferOfLeftChannel[i]) >> sampleShift) + bias;
+                        thissample = ((right[i] + bufferOfLeftChannel[i]) >> sampleShift) + bias;
                         mixedOutputBuffer[j + 1] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
                     }
 
-                    for (k = 0; i < currentPositionInOutputBuffer - _surroundSoundDelay; i++, j += 2, k++)
+                    for (k = 0; i < currentPositionInOutputBuffer - surroundSoundDelay; i++, j += 2, k++)
                     {
                         thissample = ((left[i] + right[k]) >> sampleShift) + bias;
                         mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
@@ -397,10 +397,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     {
                         thissample = ((left[i] + right[k]) >> sampleShift) + bias;
                         mixedOutputBuffer[j] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
-                        _bufferOfRightChannel[l] = right[i];
+                        bufferOfRightChannel[l] = right[i];
                         thissample = ((right[i] + left[k]) >> sampleShift) + bias;
                         mixedOutputBuffer[j + 1] = thissample < lowClip ? lowClip : thissample > hiClip ? hiClip : thissample;
-                        _bufferOfLeftChannel[l] = left[i];
+                        bufferOfLeftChannel[l] = left[i];
                     }
 
                     break;
@@ -426,7 +426,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         // Pozici výstupu čte UI z jiného vlákna (GetPlaybackSnapshot).
-        Volatile.Write(ref _outputFrames, _outputFrames + currentPositionInOutputBuffer);
+        Volatile.Write(ref outputFrames, outputFrames + currentPositionInOutputBuffer);
 
         return (samplesCount - samplesToMix) * bufferBytesPerPosition;
     }
@@ -455,21 +455,21 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
         }
 
-        _volumeTable = volumeTable;
-        _masterVolume = volume;
+        this.volumeTable = volumeTable;
+        masterVolume = volume;
     }
 
     /// <inheritdoc />
-    public int MasterVolume => _masterVolume;
+    public int MasterVolume => masterVolume;
 
     /// <inheritdoc />
-    public int StereoPan => _stereoPanValue;
+    public int StereoPan => stereoPanValue;
 
     /// <inheritdoc />
-    public ChannelsVariation ChannelsKind => _channelsKind;
+    public ChannelsVariation ChannelsKind => channelsKind;
 
     /// <inheritdoc />
-    public Song? CurrentSong => _song;
+    public Song? CurrentSong => song;
 
     /// <inheritdoc />
     public bool IsChannelOn(int trackNumber)
@@ -485,7 +485,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private Song GetPreparedSong()
     {
-        return _song ?? throw new InvalidOperationException("No song has been prepared, call PrepareToPlay first.");
+        return song ?? throw new InvalidOperationException("No song has been prepared, call PrepareToPlay first.");
     }
 
     private int ValidTrack(int trackNumber)
@@ -509,11 +509,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         var tickSeconds = TickSeconds();
 
         // If we're on tick 0 then update the row
-        if (_tick == 0)
+        if (tick == 0)
         {
-            if (_patternDelay > 0)
+            if (patternDelay > 0)
             {
-                _patternDelay--;
+                patternDelay--;
             }
             else
             {
@@ -527,24 +527,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             UpdateEffects();
         }
 
-        if (_analysisOnly is false)
+        if (analysisOnly is false)
         {
             PublishSnapshot(outputFrame);
         }
 
         // Tick, ve kterém skladba skončila, už nehraje: čas skladby zůstane na její délce.
-        if (_hasEnded)
+        if (hasEnded)
         {
             return;
         }
 
-        _songTime += tickSeconds;
+        songTime += tickSeconds;
 
         // Move on to next tick
-        _tick++;
-        if (_tick >= _speed)
+        tick++;
+        if (tick >= speed)
         {
-            _tick = 0;
+            tick = 0;
         }
     }
 
@@ -554,52 +554,52 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// </summary>
     private void StartNextRow()
     {
-        var position = _order * _song.RowsPerPattern + _row;
-        var isVisited = double.IsNaN(_firstVisitTimes[position]) is false;
-        if (_positionJumped && isVisited)
+        var position = order * song.RowsPerPattern + row;
+        var isVisited = double.IsNaN(firstVisitTimes[position]) is false;
+        if (positionJumped && isVisited)
         {
-            _positionJumped = false;
+            positionJumped = false;
             if (RepeatSong is false)
             {
-                _hasEnded = true;
+                hasEnded = true;
                 return;
             }
 
             // Skladba se cyklí: čas pokračuje od času místa, kam se skočilo, ne dál od konce průchodu.
-            _songTime = _firstVisitTimes[position];
+            songTime = firstVisitTimes[position];
         }
 
-        _positionJumped = false;
+        positionJumped = false;
         if (isVisited is false)
         {
-            _firstVisitTimes[position] = _songTime;
-            _firstVisitSpeeds[position] = _speed;
-            _firstVisitTempos[position] = _beatsPerMinute;
+            firstVisitTimes[position] = songTime;
+            firstVisitSpeeds[position] = speed;
+            firstVisitTempos[position] = beatsPerMinute;
         }
 
         // Dosud hraný řádek patří do historie; řádek zopakovaný zpožděním patternu sem nevede, ten se nenačítá znovu.
-        if (_hasPlayedRow && _analysisOnly is false)
+        if (hasPlayedRow && analysisOnly is false)
         {
             RememberPlayedRow(LastPlayedOrder, LastPlayedRow);
         }
 
-        _hasPlayedRow = true;
+        hasPlayedRow = true;
 
         // Get this row
-        _currentRow = _song.Patterns[_song.Orders[_order]].Row[_row];
-        LastPlayedOrder = _order;
-        LastPlayedRow = _row;
+        currentRow = song.Patterns[song.Orders[order]].Row[row];
+        LastPlayedOrder = order;
+        LastPlayedRow = row;
 
         // Set up for next row (effect might change these values later)
-        _row++;
-        if (_row >= _song.RowsPerPattern)
+        row++;
+        if (row >= song.RowsPerPattern)
         {
-            _row = 0;
-            _order++;
-            if (_order >= _song.Length)
+            row = 0;
+            order++;
+            if (order >= song.Length)
             {
-                _order = 0;
-                _positionJumped = true;
+                order = 0;
+                positionJumped = true;
             }
         }
 
@@ -609,15 +609,15 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private void UpdateRow()
     {
-        var neworder = _order;
-        var newrow = _row;
+        var neworder = order;
+        var newrow = row;
         var positionJumpOnRow = false; // Řádek má skok Bxx nebo Dxx
 
         // Loop through each track
-        for (var track = 0; track < _song.NumberOfTracks; track++)
+        for (var track = 0; track < song.NumberOfTracks; track++)
         {
             // Get note data
-            var note = _currentRow.Note[track];
+            var note = currentRow.Note[track];
 
             // Make a copy of each value in the NoteData structure so they'll be easier to work with (less typing)
             var instrumentNumber = note.InstrumentNumber;
@@ -630,20 +630,20 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Are we changing the instrument being played?
             if (instrumentNumber > 0)
             {
-                _trackData[track].InstrumentNumber = instrumentNumber;
-                _trackData[track].Volume = _song.Instruments[instrumentNumber].Volume;
-                _trackData[track].MixVolume = _trackData[track].Volume;
+                trackData[track].InstrumentNumber = instrumentNumber;
+                trackData[track].Volume = song.Instruments[instrumentNumber].Volume;
+                trackData[track].MixVolume = trackData[track].Volume;
                 if (effect != 3 && effect != 5)
                 {
                     if (period > 0)
                     {
-                        _trackData[track].InInstrumentPosition = 0;
+                        trackData[track].InInstrumentPosition = 0;
                     }
                 }
             }
             else
             {
-                instrumentNumber = _trackData[track].InstrumentNumber;
+                instrumentNumber = trackData[track].InstrumentNumber;
             }
 
             // Are we changing the frequency being played?
@@ -651,7 +651,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             {
                 if (effect != 3 && effect != 5)
                 {
-                    _trackData[track].InInstrumentPosition = 0;
+                    trackData[track].InInstrumentPosition = 0;
                 }
 
                 // If not a porta effect, then set the channels frequency to the
@@ -659,40 +659,40 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 if (effect != 3 && effect != 5)
                 {
                     // TOOD - is this if necessary?
-                    if (_trackData[track].InstrumentNumber > 0)
+                    if (trackData[track].InstrumentNumber > 0)
                     {
                         // Remember the note
-                        _trackData[track].PeriodIndex = note.PeriodIndex;
-                        var periodIndex = _trackData[track].PeriodIndex + _song.Instruments[_trackData[track].InstrumentNumber].FineTune * 84;
+                        trackData[track].PeriodIndex = note.PeriodIndex;
+                        var periodIndex = trackData[track].PeriodIndex + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
                         if (periodIndex >= 0 && periodIndex < SongConstants.ProTrackerPeriods.Length)
                         {
-                            _trackData[track].Period_tuned = SongConstants.ProTrackerPeriods[periodIndex];
+                            trackData[track].Period_tuned = SongConstants.ProTrackerPeriods[periodIndex];
                         }
                         else
                         {
-                            _trackData[track].Period_tuned = 0;
+                            trackData[track].Period_tuned = 0;
                         }
                     }
                     else
                     {
-                        _trackData[track].PeriodIndex = -1;
-                        _trackData[track].Period_tuned = 0;
+                        trackData[track].PeriodIndex = -1;
+                        trackData[track].Period_tuned = 0;
                     }
                 }
 
                 // If there is no instrument number or effect then we reset the position
                 if (instrumentNumber == 0 && effect == 0)
                 {
-                    _trackData[track].InInstrumentPosition = 0;
+                    trackData[track].InInstrumentPosition = 0;
                 }
 
                 // Now reset a few things
-                _trackData[track].TremoloSpeed = 0;
-                _trackData[track].TremoloDepth = 0;
-                _trackData[track].SinePosition = 0;
-                _trackData[track].SineNegativeFlag = 0;
-                _trackData[track].VibratoSlideUp = 0;
-                _trackData[track].VibratoSlideDown = 0;
+                trackData[track].TremoloSpeed = 0;
+                trackData[track].TremoloDepth = 0;
+                trackData[track].SinePosition = 0;
+                trackData[track].SineNegativeFlag = 0;
+                trackData[track].VibratoSlideUp = 0;
+                trackData[track].VibratoSlideDown = 0;
             }
 
             // Process any effects - need to include 1, 2, 3, 4 and A
@@ -720,12 +720,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                     if (note.Period > 0)
                     {
-                        _trackData[track].Porta = note.Period;
+                        trackData[track].Porta = note.Period;
                     }
 
                     if (effectParameters > 0 && effect == 0x3)
                     {
-                        _trackData[track].PortaSpeed = effectParameters;
+                        trackData[track].PortaSpeed = effectParameters;
                     }
 
                     break;
@@ -734,12 +734,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x04:
                     if (effectParameterX > 0)
                     {
-                        _trackData[track].VibratoSpeed = effectParameterX;
+                        trackData[track].VibratoSpeed = effectParameterX;
                     }
 
                     if (effectParameterY > 0)
                     {
-                        _trackData[track].VibratoDepth = effectParameterY;
+                        trackData[track].VibratoDepth = effectParameterY;
                     }
 
                     break;
@@ -752,12 +752,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x07:
                     if (effectParameterX > 0)
                     {
-                        _trackData[track].TremoloSpeed = effectParameterX;
+                        trackData[track].TremoloSpeed = effectParameterX;
                     }
 
                     if (effectParameterY > 0)
                     {
-                        _trackData[track].TremoloDepth = effectParameterY;
+                        trackData[track].TremoloDepth = effectParameterY;
                     }
 
                     break;
@@ -766,23 +766,23 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x08:
                     if (effectParameters == 0xa4)
                     {
-                        _trackData[track].PanValue = 7;
+                        trackData[track].PanValue = 7;
                     }
                     else
                     {
-                        _trackData[track].PanValue = (effectParameters >> 3) - 1;
+                        trackData[track].PanValue = (effectParameters >> 3) - 1;
                     }
 
-                    if (_trackData[track].PanValue < 0)
+                    if (trackData[track].PanValue < 0)
                     {
-                        _trackData[track].PanValue = 0;
+                        trackData[track].PanValue = 0;
                     }
 
                     break;
 
                 // Instrument offset
                 case 0x09:
-                    _trackData[track].InInstrumentPosition = note.EffectParameters << (FractionalBits + 8);
+                    trackData[track].InInstrumentPosition = note.EffectParameters << (FractionalBits + 8);
                     break;
 
                 // Volume Slide
@@ -792,45 +792,45 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // Jump To Pattern
                 case 0x0B:
                     neworder = note.EffectParameters;
-                    if (neworder >= _song.Length)
+                    if (neworder >= song.Length)
                     {
                         neworder = 0;
                     }
 
                     newrow = 0;
-                    _positionJumped = true;
+                    positionJumped = true;
                     positionJumpOnRow = true;
 
                     // // převzato z 0x0C efektu níže.
-                    // _trackData[track].Volume = note.EffectParameters;
-                    // _trackData[track].MixVolume = _trackData[track].Volume;
+                    // trackData[track].Volume = note.EffectParameters;
+                    // trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Set Volume
                 case 0x0C:
                     // ProTracker hlasitost nad 64 omezí. Skladby s takovou hodnotou existují (C91 ve space_debris.mod)
                     // a vyšší hlasitost by indexovala mimo tabulku hlasitostí.
-                    _trackData[track].Volume = Math.Min(note.EffectParameters, SongConstants.VolumeMax);
-                    _trackData[track].MixVolume = _trackData[track].Volume;
+                    trackData[track].Volume = Math.Min(note.EffectParameters, SongConstants.VolumeMax);
+                    trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Break from current pattern
                 case 0x0D:
                     newrow = effectParameterX * 10 + effectParameterY;
-                    if (newrow >= _song.RowsPerPattern) // 63
+                    if (newrow >= song.RowsPerPattern) // 63
                     {
                         newrow = 0;
                     }
 
-                    // Další order za tím, jehož řádek se hraje. _order už může být posunutý koncem patternu (Dxx na
+                    // Další order za tím, jehož řádek se hraje. order už může být posunutý koncem patternu (Dxx na
                     // řádku 63), od něj by se jeden order přeskočil.
                     neworder = LastPlayedOrder + 1;
-                    if (neworder >= _song.Length)
+                    if (neworder >= song.Length)
                     {
                         neworder = 0;
                     }
 
-                    _positionJumped = true;
+                    positionJumped = true;
                     positionJumpOnRow = true;
                     break;
 
@@ -844,12 +844,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Fine porta up
                         case 0x01:
-                            _trackData[track].Period_tuned -= effectParameterY;
+                            trackData[track].Period_tuned -= effectParameterY;
                             break;
 
                         // Fine porta down
                         case 0x02:
-                            _trackData[track].Period_tuned += effectParameterY;
+                            trackData[track].Period_tuned += effectParameterY;
                             break;
 
                         // Glissando 
@@ -859,15 +859,15 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Set vibrato waveform
                         case 0x04:
-                            _trackData[track].VibratoWaveForm = effectParameterY;
+                            trackData[track].VibratoWaveForm = effectParameterY;
                             break; // not supported
 
                         // Set finetune
                         case 0x05:
-                            _song.Instruments[instrumentNumber].FineTune = effectParameterY;
-                            if (_song.Instruments[instrumentNumber].FineTune > 7)
+                            song.Instruments[instrumentNumber].FineTune = effectParameterY;
+                            if (song.Instruments[instrumentNumber].FineTune > 7)
                             {
-                                _song.Instruments[instrumentNumber].FineTune -= 16;
+                                song.Instruments[instrumentNumber].FineTune -= 16;
                             }
 
                             break;
@@ -878,46 +878,46 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             {
                                 // Nastavení znaèky kam skákat provedu jen pøi prvním prùchodu.
 
-                                if (_trackData[track].PatternLoopCount < 0)
+                                if (trackData[track].PatternLoopCount < 0)
                                 {
-                                    _trackData[track].PatternLoopLabel = _row - 1;
-                                    _trackData[track].PatternLoopCount = -1;
+                                    trackData[track].PatternLoopLabel = row - 1;
+                                    trackData[track].PatternLoopCount = -1;
                                 }
                             }
                             else
                             {
                                 // Nastavím poèet skoku, pokud je znaèka známá.
-                                if (effectParameterY > 0 && _trackData[track].PatternLoopLabel >= 0)
+                                if (effectParameterY > 0 && trackData[track].PatternLoopLabel >= 0)
                                 {
                                     // Nastavím počet skokù.
-                                    if (_trackData[track].PatternLoopCount < 0)
+                                    if (trackData[track].PatternLoopCount < 0)
                                     {
-                                        _trackData[track].PatternLoopCount = effectParameterY;
+                                        trackData[track].PatternLoopCount = effectParameterY;
                                     }
 
                                     // Pokud nejsou všechny skoky provedeny, vratím se zpìt na znaèku.
-                                    if (_trackData[track].PatternLoopCount > 0)
+                                    if (trackData[track].PatternLoopCount > 0)
                                     {
-                                        _trackData[track].PatternLoopCount = _trackData[track].PatternLoopCount - 1;
-                                        newrow = _trackData[track].PatternLoopLabel;
+                                        trackData[track].PatternLoopCount = trackData[track].PatternLoopCount - 1;
+                                        newrow = trackData[track].PatternLoopLabel;
 
                                         // Návrat smyčky patří ke skladbě, konec průchodu to není.
-                                        _positionJumped = false;
+                                        positionJumped = false;
                                         // Pokudj e efekt $E6x na poslení øádce, mechanizmus skákal ma øádku znaèky ale v novém paternu.
                                         // Takto se to ošetøí.
-                                        if (_row == 0)
+                                        if (row == 0)
                                         {
-                                            neworder = _order - 1;
-                                            _order = neworder;
+                                            neworder = order - 1;
+                                            order = neworder;
                                         }
                                     }
                                     else
                                         // Reset po dokonèení všech skokù.
-                                    if (_trackData[track].PatternLoopCount == 0)
+                                    if (trackData[track].PatternLoopCount == 0)
                                     {
                                         // Neresetuji značku, zapamatuju si její poslení hodnotu.
                                         // Resetuji jen poèet skokù.
-                                        _trackData[track].PatternLoopCount = -1;
+                                        trackData[track].PatternLoopCount = -1;
                                     }
                                 }
                             }
@@ -926,13 +926,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Set tremolo waveform
                         case 0x07:
-                            _trackData[track].TremoloWaveForm = effectParameterY;
+                            trackData[track].TremoloWaveForm = effectParameterY;
                             break;
 
                         // Pos panning -  I make note of this for a future version, 
                         // although it's not supported in the mixing yet
                         case 0x08:
-                            _trackData[track].PanValue = effectParameterY;
+                            trackData[track].PanValue = effectParameterY;
                             break;
 
                         // Retrig Note
@@ -942,13 +942,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Fine volside up
                         case 0x0A:
                             SlideVolume(track, effectParameterY);
-                            _trackData[track].MixVolume = _trackData[track].Volume;
+                            trackData[track].MixVolume = trackData[track].Volume;
                             break;
 
                         // Fine volside down
                         case 0xB:
                             SlideVolume(track, -effectParameterY);
-                            _trackData[track].MixVolume = _trackData[track].Volume;
+                            trackData[track].MixVolume = trackData[track].Volume;
                             break;
 
                         // Cut note
@@ -957,8 +957,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             // Ostatní ticky řeší UpdateEffects.
                             if (effectParameterY == 0)
                             {
-                                _trackData[track].Volume = 0;
-                                _trackData[track].MixVolume = 0;
+                                trackData[track].Volume = 0;
+                                trackData[track].MixVolume = 0;
                             }
 
                             break;
@@ -968,14 +968,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             // ED0 notu nezpožďuje; ztlumení by v ticku 0 už nikdo neodblokoval.
                             if (effectParameterY > 0)
                             {
-                                _trackData[track].MixVolume = 0;
+                                trackData[track].MixVolume = 0;
                             }
 
                             break;
 
                         // Pattern delay
                         case 0x0E:
-                            _patternDelay = effectParameterY;
+                            patternDelay = effectParameterY;
                             break;
 
                         // Invert loop
@@ -992,11 +992,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     // skladby hrál 3,9× pomaleji (klisje.mod, rozhodnutí R34 podle nahrávky z Impulse Trackeru).
                     if (effectParameters <= 0x20)
                     {
-                        _speed = note.EffectParameters;
+                        speed = note.EffectParameters;
                     }
                     else
                     {
-                        _beatsPerMinute = note.EffectParameters;
+                        beatsPerMinute = note.EffectParameters;
                     }
 
                     break;
@@ -1004,27 +1004,27 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // If anything makes it this far then we have a problem
                 default:
                     // Knihovna nepíše do konzole aplikace (konzolové UI by to rozbilo); hlášení vidí jen debugger.
-                    System.Diagnostics.Debug.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {_song.Orders[_order]} row {_row} track {track}");
+                    System.Diagnostics.Debug.WriteLine($"Oh oh! Weird effect code {note.Effect:X} at pattern {song.Orders[order]} row {row} track {track}");
                     break;
             }
 
             // If we have something playing then set the frequency
-            if (_trackData[track].Period_tuned > 0)
+            if (trackData[track].Period_tuned > 0)
             {
-                _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned);
+                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
             }
         }
 
         // Skok (Bxx, Dxx) na řádku se zpožděním patternu (EEx, x > 0): ProTracker cílový řádek nehraje a pokračuje
         // řádkem za ním. Stejně OpenMPT (test DelayBreak.mod vyrobený z cndmcrrp.mod), potvrzeno nahrávkou verze SOTA.
-        if (positionJumpOnRow && _patternDelay > 0)
+        if (positionJumpOnRow && patternDelay > 0)
         {
             newrow++;
-            if (newrow >= _song.RowsPerPattern)
+            if (newrow >= song.RowsPerPattern)
             {
                 newrow = 0;
                 neworder++;
-                if (neworder >= _song.Length)
+                if (neworder >= song.Length)
                 {
                     neworder = 0;
                 }
@@ -1032,17 +1032,17 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         // Update our row and orders
-        _row = newrow;
-        _order = neworder;
+        row = newrow;
+        order = neworder;
     }
 
     private void UpdateEffects()
     {
         // Loop through each channel
-        for (var track = 0; track < _song.NumberOfTracks; track++)
+        for (var track = 0; track < song.NumberOfTracks; track++)
         {
             // Get note data
-            var note = _currentRow.Note[track];
+            var note = currentRow.Note[track];
 
             // Parse it
             var effect = note.Effect; // grab the effect number
@@ -1057,14 +1057,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x00:
                     if (effectParameters > 0)
                     {
-                        var period = _trackData[track].Period_tuned;
-                        switch (_tick % 3)
+                        var period = trackData[track].Period_tuned;
+                        switch (tick % 3)
                         {
                             case 0:
-                                period = _trackData[track].Period_tuned;
+                                period = trackData[track].Period_tuned;
                                 break;
                             case 1:
-                                var periodIndex1 = _trackData[track].PeriodIndex + effectParameterX + _song.Instruments[_trackData[track].InstrumentNumber].FineTune * 84;
+                                var periodIndex1 = trackData[track].PeriodIndex + effectParameterX + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
                                 if (periodIndex1 >= 0 && periodIndex1 < SongConstants.ProTrackerPeriods.Length)
                                 {
                                     period = SongConstants.ProTrackerPeriods[periodIndex1];
@@ -1072,7 +1072,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                                 break;
                             case 2:
-                                var periodIndex2 = _trackData[track].PeriodIndex + effectParameterY + _song.Instruments[_trackData[track].InstrumentNumber].FineTune * 84;
+                                var periodIndex2 = trackData[track].PeriodIndex + effectParameterY + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
                                 if (periodIndex2 >= 0 && periodIndex2 < SongConstants.ProTrackerPeriods.Length)
                                 {
                                     period = SongConstants.ProTrackerPeriods[periodIndex2];
@@ -1081,21 +1081,21 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                                 break;
                         }
 
-                        _trackData[track].FrequencyInHz = Period2Frequency(period);
+                        trackData[track].FrequencyInHz = Period2Frequency(period);
                     }
 
                     break;
 
                 // Porta up
                 case 0x01:
-                    _trackData[track].Period_tuned -= effectParameters; // subtract freq
-                    _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned);
+                    trackData[track].Period_tuned -= effectParameters; // subtract freq
+                    trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                     break;
 
                 // Porta down
                 case 0x02:
-                    _trackData[track].Period_tuned += effectParameters; // add freq
-                    _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned);
+                    trackData[track].Period_tuned += effectParameters; // add freq
+                    trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                     break;
 
                 // Porta to note
@@ -1112,16 +1112,16 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x05:
                     DoPorta(track);
                     SlideVolume(track, effectParameterX - effectParameterY);
-                    _trackData[track].MixVolume = _trackData[track].Volume;
+                    trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Vibrato + Vol Slide
                 case 0x06:
                     DoVibrato(track);
-                    _trackData[track].VibratoSlideUp = effectParameterX;
-                    _trackData[track].VibratoSlideDown = effectParameterY;
+                    trackData[track].VibratoSlideUp = effectParameterX;
+                    trackData[track].VibratoSlideDown = effectParameterY;
                     SlideVolume(track);
-                    _trackData[track].MixVolume = _trackData[track].Volume;
+                    trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Tremolo
@@ -1140,7 +1140,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // Volume slide
                 case 0x0A:
                     SlideVolume(track, effectParameterX - effectParameterY);
-                    _trackData[track].MixVolume = _trackData[track].Volume;
+                    trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Jump To Pattern
@@ -1162,30 +1162,30 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Retrig note
                         case 0x9:
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
-                            if (effectParameterY > 0 && _tick % effectParameterY == effectParameterY - 1)
+                            if (effectParameterY > 0 && tick % effectParameterY == effectParameterY - 1)
                             {
-                                _trackData[track].InInstrumentPosition = 0;
+                                trackData[track].InInstrumentPosition = 0;
                             }
 
                             break;
 
                         // Cut note
                         case 0xC:
-                            if (_tick == effectParameterY)
+                            if (tick == effectParameterY)
                             {
-                                _trackData[track].Volume = 0;
-                                _trackData[track].MixVolume = _trackData[track].Volume;
-                                _trackData[track].InInstrumentPosition = 0;
+                                trackData[track].Volume = 0;
+                                trackData[track].MixVolume = trackData[track].Volume;
+                                trackData[track].InInstrumentPosition = 0;
                             }
 
                             break;
 
                         // Delay note
                         case 0xD:
-                            if (_tick == effectParameterY)
+                            if (tick == effectParameterY)
                             {
-                                _trackData[track].MixVolume = _trackData[track].Volume;
-                                _trackData[track].InInstrumentPosition = 0;
+                                trackData[track].MixVolume = trackData[track].Volume;
+                                trackData[track].InInstrumentPosition = 0;
                             }
 
                             break;
@@ -1204,30 +1204,30 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private void DoTremolo(int track)
     {
-        if (_trackData[track].TremoloSpeed == 0)
+        if (trackData[track].TremoloSpeed == 0)
         {
             return;
         }
 
         // Pozice se maskuje na 64 kroků tabulky (0 až 63); celá perioda tremola trvá 64 / rychlost ticků.
-        var sine = SongConstants.SineTable64[_trackData[track].SinePosition & (SongConstants.SineTable64.Length - 1)];
+        var sine = SongConstants.SineTable64[trackData[track].SinePosition & (SongConstants.SineTable64.Length - 1)];
 
         // Jako v ProTrackeru: odchylka |sinus| * hloubka / 64 se přičte k hlasitosti nástroje, v záporné půlvlně odečte.
-        var volumeAdjustment = Math.Sign(sine) * ((Math.Abs(sine) * _trackData[track].TremoloDepth) >> 6);
-        _trackData[track].MixVolume = Clip(_trackData[track].Volume + volumeAdjustment, SongConstants.VolumeMin, SongConstants.VolumeMax);
-        _trackData[track].SinePosition += _trackData[track].TremoloSpeed;
+        var volumeAdjustment = Math.Sign(sine) * ((Math.Abs(sine) * trackData[track].TremoloDepth) >> 6);
+        trackData[track].MixVolume = Clip(trackData[track].Volume + volumeAdjustment, SongConstants.VolumeMin, SongConstants.VolumeMax);
+        trackData[track].SinePosition += trackData[track].TremoloSpeed;
     }
 
     private void DoVibrato(int track)
     {
-        if (_trackData[track].VibratoSpeed == 0)
+        if (trackData[track].VibratoSpeed == 0)
         {
             return;
         }
 
         var vibratoValue = 0;
-        var sineIndex = (_trackData[track].SinePosition & 62) - 31;
-        switch (_trackData[track].VibratoWaveForm)
+        var sineIndex = (trackData[track].SinePosition & 62) - 31;
+        switch (trackData[track].VibratoWaveForm)
         {
             case 0: // sine (default)                                       //   /\    /\     (2 cycles shown)
                 vibratoValue = SongConstants.SineTable32[Math.Abs(sineIndex) + /*1*/ +0]; //     \/    \/
@@ -1240,7 +1240,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     sineIndex = 0;
                 }
 
-                if (_trackData[track].SinePosition < 0)
+                if (trackData[track].SinePosition < 0)
                 {
                     sineIndex = 255 - sineIndex;
                 }
@@ -1258,54 +1258,54 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 break;
         }
 
-        vibratoValue *= _trackData[track].VibratoDepth;
+        vibratoValue *= trackData[track].VibratoDepth;
         vibratoValue >>= 7;
         if (sineIndex > 0)
         {
             // Checking due to division by zero.
-            if (_trackData[track].Period_tuned + vibratoValue > 0)
+            if (trackData[track].Period_tuned + vibratoValue > 0)
             {
-                _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned + vibratoValue);
+                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned + vibratoValue);
             }
         }
         else
         {
             // Checking due to division by zero.
-            if (_trackData[track].Period_tuned - vibratoValue > 0)
+            if (trackData[track].Period_tuned - vibratoValue > 0)
             {
-                _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned - vibratoValue);
+                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned - vibratoValue);
             }
         }
 
         // I remember the course of the vibrato.
-        _trackData[track].SinePosition = _trackData[track].SinePosition % 62 + _trackData[track].VibratoSpeed;
+        trackData[track].SinePosition = trackData[track].SinePosition % 62 + trackData[track].VibratoSpeed;
     }
 
     private void DoPorta(int track)
     {
-        if (_trackData[track].Porta <= 0 || _trackData[track].Period_tuned == _trackData[track].Porta)
+        if (trackData[track].Porta <= 0 || trackData[track].Period_tuned == trackData[track].Porta)
         {
             return;
         }
 
-        if (_trackData[track].Period_tuned < _trackData[track].Porta)
+        if (trackData[track].Period_tuned < trackData[track].Porta)
         {
-            _trackData[track].Period_tuned += _trackData[track].PortaSpeed;
-            if (_trackData[track].Period_tuned > _trackData[track].Porta)
+            trackData[track].Period_tuned += trackData[track].PortaSpeed;
+            if (trackData[track].Period_tuned > trackData[track].Porta)
             {
-                _trackData[track].Period_tuned = _trackData[track].Porta;
+                trackData[track].Period_tuned = trackData[track].Porta;
             }
         }
-        else if (_trackData[track].Period_tuned > _trackData[track].Porta)
+        else if (trackData[track].Period_tuned > trackData[track].Porta)
         {
-            _trackData[track].Period_tuned -= _trackData[track].PortaSpeed;
-            if (_trackData[track].Period_tuned < _trackData[track].Porta)
+            trackData[track].Period_tuned -= trackData[track].PortaSpeed;
+            if (trackData[track].Period_tuned < trackData[track].Porta)
             {
-                _trackData[track].Period_tuned = _trackData[track].Porta;
+                trackData[track].Period_tuned = trackData[track].Porta;
             }
         }
 
-        _trackData[track].FrequencyInHz = Period2Frequency(_trackData[track].Period_tuned);
+        trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
     }
 
     private void SlideVolume(int track, int amount)
@@ -1315,12 +1315,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        _trackData[track].Volume = Clip(_trackData[track].Volume + amount + amount, SongConstants.VolumeMin, SongConstants.VolumeMax);
+        trackData[track].Volume = Clip(trackData[track].Volume + amount + amount, SongConstants.VolumeMin, SongConstants.VolumeMax);
     }
 
     private void SlideVolume(int track)
     {
-        var slideAmount = _trackData[track].VibratoSlideUp - _trackData[track].VibratoSlideDown;
+        var slideAmount = trackData[track].VibratoSlideUp - trackData[track].VibratoSlideDown;
         if (slideAmount == 0)
         {
             return;
@@ -1333,7 +1333,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private void MixTickChunk(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount, long chunkStartFrame)
     {
         // Vzorky kanálů pro UI (osciloskop, VU); null, když nejsou zapnuté. Lokální kopie: UI je může vypnout.
-        var channelSamples = _channelSamples;
+        var channelSamples = this.channelSamples;
         var channelSamplesMask = channelSamples is null ? 0 : channelSamples[0].Length - 1;
         var channelSamplesStart = (int) (chunkStartFrame & channelSamplesMask);
 
@@ -1348,7 +1348,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         // Loop through each channel and process note data
-        for (var track = 0; track < _song.NumberOfTracks; track++)
+        for (var track = 0; track < song.NumberOfTracks; track++)
         {
             // Úsek se nejdřív vynuluje: kanál, který nehraje nebo je vypnutý, se dál přeskočí a ticho v něm musí být.
             var trackSamples = channelSamples?[track];
@@ -1357,26 +1357,26 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 ClearRing(trackSamples, chunkStartFrame, samplesCount);
             }
 
-            if (_song.Channels[track].IsOn is false)
+            if (song.Channels[track].IsOn is false)
             {
                 continue;
             }
 
             // Make sure I'm actually playing something
-            if (_trackData[track].InstrumentNumber <= 0 || _trackData[track].InstrumentNumber > _song.InstrumentsCount)
+            if (trackData[track].InstrumentNumber <= 0 || trackData[track].InstrumentNumber > song.InstrumentsCount)
             {
                 continue;
             }
 
-            var instrumentPlayingFrequencyInHz = _trackData[track].FrequencyInHz;
+            var instrumentPlayingFrequencyInHz = trackData[track].FrequencyInHz;
             if (instrumentPlayingFrequencyInHz == 0)
             {
                 continue;
             }
 
             // Make sure this instrument actually contains sound data
-            if (_song.Instruments[_trackData[track].InstrumentNumber].Data == null ||
-                _song.Instruments[_trackData[track].InstrumentNumber].Data.Length == 0)
+            if (song.Instruments[trackData[track].InstrumentNumber].Data == null ||
+                song.Instruments[trackData[track].InstrumentNumber].Data.Length == 0)
             {
                 continue;
             }
@@ -1393,7 +1393,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 continue;
             }
 
-            var instrument = _song.Instruments[_trackData[track].InstrumentNumber];
+            var instrument = song.Instruments[trackData[track].InstrumentNumber];
             var instrumentLength = instrument.Length << FractionalBits;
             var instrumentLoopStart = instrument.LoopStart << FractionalBits;
             var instrumentLoopEnd = (instrument.LoopStart + instrument.LoopLength) << FractionalBits;
@@ -1402,8 +1402,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 instrumentLoopEnd = instrumentLength;
             }
 
-            var inInstrumentPosition = _trackData[track].InInstrumentPosition;
-            var trackVolumeTable = _volumeTable[_trackData[track].MixVolume];
+            var inInstrumentPosition = trackData[track].InInstrumentPosition;
+            var trackVolumeTable = volumeTable[trackData[track].MixVolume];
             var mixPosition = 0;
 
             var mixed = (track & 3) == 0 || (track & 3) == 3 ? leftChannelBuffer : rightChannelBuffer;
@@ -1457,12 +1457,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     int volumeAdjustedSampleValue;
                     if (ResamplingEnabled)
                     {
-                        var sample1 = trackVolumeTable[_song.Instruments[_trackData[track].InstrumentNumber].Data[inInstrumentPosition >> FractionalBits]];
+                        var sample1 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[inInstrumentPosition >> FractionalBits]];
                         // Bounds check for the next sample to prevent IndexOutOfRangeException
                         var nextPosition = (inInstrumentPosition >> FractionalBits) + 1;
                         if (nextPosition < instrument.Data.Length)
                         {
-                            var sample2 = trackVolumeTable[_song.Instruments[_trackData[track].InstrumentNumber].Data[nextPosition]];
+                            var sample2 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[nextPosition]];
                             var frac1 = inInstrumentPosition & ((1 << FractionalBits) - 1);
                             var frac2 = (1 << FractionalBits) - frac1;
                             volumeAdjustedSampleValue = (sample1 * frac2 + sample2 * frac1) >> FractionalBits;
@@ -1490,7 +1490,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // Save current position
-            _trackData[track].InInstrumentPosition = inInstrumentPosition;
+            trackData[track].InInstrumentPosition = inInstrumentPosition;
         }
 
         // Aplikace ekvalizéru na smíchané vzorky
