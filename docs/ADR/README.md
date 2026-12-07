@@ -21,12 +21,16 @@ Jeden sdílený deník končí při dvou souběžných větvích merge konflikte
 
 ## Obsah souboru
 
+Jen fakta, krátce: proč se rozhodovalo a co se rozhodlo. Bez průběhu práce (jak se hledalo, měřilo a ověřovalo krok
+za krokem) a bez připisování lidem (kdo co chtěl nebo navrhl).
+
 ```markdown
 # Název změny (YYYY-MM-DD)
 
-**Co.** Co přibylo nebo se změnilo, z pohledu uživatele i kódu.
+**Důvod.** Problém nebo potřeba, kvůli které se rozhodovalo (1 až 3 věty).
 
-**Jak (klíčová rozhodnutí).** Proč takhle, jaké varianty padly, pasti, na které se narazilo, jak se to ověřilo.
+**Rozhodnutí.** Co se udělalo, krátké odrážky; zamítnutá varianta jednou větou s důvodem, čísla měření jen tam, kde
+o rozhodnutí rozhodla.
 
 **Odkazy.** Pull request a související issue jako plné URL.
 ```
