@@ -1229,7 +1229,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         var sineIndex = (trackData[track].SinePosition & 62) - 31;
         switch (trackData[track].VibratoWaveForm)
         {
-            case 0: // sine (default)                                       //   /\    /\     (2 cycles shown)
+            // Obrázky průběhů v komentářích jsou zarovnané do sloupců, formátovač s nimi nesmí hýbat.
+            // @formatter:off
+            case 0: // sine (default)                                                     //   /\    /\     (2 cycles shown)
                 vibratoValue = SongConstants.SineTable32[Math.Abs(sineIndex) + /*1*/ +0]; //     \/    \/
                 break;
 
@@ -1249,8 +1251,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 break;
 
             case 2: // square       //    ,--,  ,--,
-                vibratoValue = 255; //       '--'  '--' 
+                vibratoValue = 255; //       '--'  '--'
                 break;
+            // @formatter:on
 
             default:
                 // warning (variable might not have been initialized)

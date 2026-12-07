@@ -214,6 +214,8 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
 
     protected NoteData ParseTrackNote(Span<byte> modFileDataSpan, ref int index)
     {
+        // Rozpis bitů je zarovnaný do sloupců, formátovač s ním nesmí hýbat.
+        // @formatter:off
         /* Source: http://membres.multimania.fr/asle/AMPD_src/UNIC_Tracker2.html
                 Sample number
                  /         | \
@@ -227,6 +229,7 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
                 \
                unused
         */
+        // @formatter:on
 
         var noteData = new NoteData
         {
