@@ -67,7 +67,7 @@ In return, I'm posting my code, which is written in C# and is designed for .net 
 
 # Implementation history
 I programmed in Delphi for many years before moving to .net. In this language I wrote in 11/2001, the first version inspired by smod C++ aplication and its wave stream callback architecture.
-At the time, I was trying to create a mod player that would be able to play mod files in real time, with the most accurate implementation of ekects.
+At the time, I was trying to create a mod player that would be able to play mod files in real time, with the most accurate implementation of efects.
 I used Delphi mod player in several demo applications in which I demonstrated simple 3D graphics accompanied by music produced by this mod player.
 Speaking of dates, the first version was written in Delphi in 11/2001 and the last version in 04/2024 in C# (C++++).
 
