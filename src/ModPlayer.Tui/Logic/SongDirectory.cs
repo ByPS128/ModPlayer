@@ -49,8 +49,8 @@ internal static class SongDirectory
                 DirectoryEntryKind.Directory)));
 
         foreach (var file in directory.EnumerateFiles().Where(IsVisible).OrderBy(
-            file => file.Name,
-            StringComparer.OrdinalIgnoreCase))
+                     file => file.Name,
+                     StringComparer.OrdinalIgnoreCase))
         {
             var supported = isSupported(file.FullName);
             var displayName = supported

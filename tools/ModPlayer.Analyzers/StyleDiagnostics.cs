@@ -26,8 +26,8 @@ internal static class StyleDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "A conditional expression that is the whole value of an assignment, a variable initializer, "
-            + "a return statement or an expression-bodied member has the condition and both branches on their own "
-            + "lines.");
+                     + "a return statement or an expression-bodied member has the condition and both branches "
+                     + "on their own lines.");
 
     /// <summary>
     ///     Podmíněný výraz uvnitř jiného výrazu (argument, závorky, n-tice, lambda) je na jednom řádku.
@@ -40,7 +40,7 @@ internal static class StyleDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "A conditional expression inside another expression (an argument, parentheses, a tuple, "
-            + "a lambda) stays on one line.");
+                     + "a lambda) stays on one line.");
 
     /// <summary>
     ///     Seznam argumentů nebo parametrů, který se nevejde na řádek nebo je zalomený jen zčásti, má každou položku na
@@ -54,6 +54,6 @@ internal static class StyleDiagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "An argument or parameter list that is wrapped only partly, or whose line is longer than "
-            + "max_line_length from .editorconfig (without a trailing comment) and would get shorter by wrapping "
-            + "the list, has every item on its own line.");
+                     + "max_line_length from .editorconfig (without a trailing comment) and would get shorter "
+                     + "by wrapping the list, has every item on its own line.");
 }

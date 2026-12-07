@@ -102,8 +102,8 @@ internal static class ListLayout
 
         var line = crowdedLines[0];
         return CodeLength(text, list, line) > maxLineLength
-            && ChoppingHelps(text, list, maxLineLength)
-            && !OuterListCrowdsLine(text, list, line);
+               && ChoppingHelps(text, list, maxLineLength)
+               && !OuterListCrowdsLine(text, list, line);
     }
 
     /// <summary>
@@ -147,13 +147,13 @@ internal static class ListLayout
         var close = list.GetLastToken();
         var next = close.GetNextToken();
         return next.RawKind == 0
-            || SourceLines.LineOf(text, next.SpanStart) != SourceLines.LineOf(text, close.Span.End)
-            || next.IsKind(SyntaxKind.CloseParenToken)
-            || next.IsKind(SyntaxKind.CloseBracketToken)
-            || next.IsKind(SyntaxKind.CloseBraceToken)
-            || next.IsKind(SyntaxKind.SemicolonToken)
-            || next.IsKind(SyntaxKind.CommaToken)
-            || next.IsKind(SyntaxKind.OpenBraceToken);
+               || SourceLines.LineOf(text, next.SpanStart) != SourceLines.LineOf(text, close.Span.End)
+               || next.IsKind(SyntaxKind.CloseParenToken)
+               || next.IsKind(SyntaxKind.CloseBracketToken)
+               || next.IsKind(SyntaxKind.CloseBraceToken)
+               || next.IsKind(SyntaxKind.SemicolonToken)
+               || next.IsKind(SyntaxKind.CommaToken)
+               || next.IsKind(SyntaxKind.OpenBraceToken);
     }
 
     /// <summary>

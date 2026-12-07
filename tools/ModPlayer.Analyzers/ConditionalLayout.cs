@@ -39,7 +39,7 @@ internal static class ConditionalLayout
     public static bool IsChopped(SourceText text, ConditionalExpressionSyntax expression)
     {
         return SourceLines.StartsLine(text, expression.QuestionToken)
-            && SourceLines.StartsLine(text, expression.ColonToken);
+               && SourceLines.StartsLine(text, expression.ColonToken);
     }
 
     /// <summary>
@@ -48,9 +48,9 @@ internal static class ConditionalLayout
     public static bool IsOnOneLine(SourceText text, ConditionalExpressionSyntax expression)
     {
         return SourceLines.AreOnSameLine(text, expression.Condition.GetLastToken(), expression.QuestionToken)
-            && SourceLines.AreOnSameLine(text, expression.QuestionToken, expression.WhenTrue.GetFirstToken())
-            && SourceLines.AreOnSameLine(text, expression.WhenTrue.GetLastToken(), expression.ColonToken)
-            && SourceLines.AreOnSameLine(text, expression.ColonToken, expression.WhenFalse.GetFirstToken());
+               && SourceLines.AreOnSameLine(text, expression.QuestionToken, expression.WhenTrue.GetFirstToken())
+               && SourceLines.AreOnSameLine(text, expression.WhenTrue.GetLastToken(), expression.ColonToken)
+               && SourceLines.AreOnSameLine(text, expression.ColonToken, expression.WhenFalse.GetFirstToken());
     }
 
     private static bool IsWholeValue(ConditionalExpressionSyntax expression)
@@ -62,10 +62,10 @@ internal static class ConditionalLayout
 
             case EqualsValueClauseSyntax clause:
                 return clause.Parent is PropertyDeclarationSyntax
-                    || clause.Parent is VariableDeclaratorSyntax
-                    {
-                        Parent.Parent: LocalDeclarationStatementSyntax or FieldDeclarationSyntax,
-                    };
+                       || clause.Parent is VariableDeclaratorSyntax
+                       {
+                           Parent.Parent: LocalDeclarationStatementSyntax or FieldDeclarationSyntax,
+                       };
 
             case ReturnStatementSyntax:
             case ArrowExpressionClauseSyntax:

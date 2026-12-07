@@ -121,11 +121,13 @@ dotnet_diagnostic.MP0002.severity = error
 dotnet_diagnostic.MP0003.severity = error
 
 # Formátování v Rideru (ReSharper) a v jb cleanupcode. Build tyto volby nehlídá, uplatní je přeformátování kódu.
-# Podmíněný výraz "a ? b : c" se rozepíše na 3 řádky, vnořený po úrovních. Ostatní volby drží dnešní styl (mezera
-# za přetypováním, atribut na vlastním řádku, dlouhé řádky se nezalamují, zarovnání mezerami zůstává), aby
-# přeformátování neměnilo nic dalšího.
-resharper_csharp_wrap_ternary_expr_style = chop_always
-resharper_csharp_nested_ternary_style = expanded
+# Kde je podmíněný výraz na 3 řádcích a kde na jednom, hlídá analyzátor (MP0001, MP0002); formátovač rozepsaný výraz
+# jen srovná (chop_if_long: rozepsaný zůstane rozepsaný, vnořený po úrovních) a jednořádkový nechá. Ostatní volby
+# drží dnešní styl (mezera za přetypováním, atribut na vlastním řádku, dlouhé řádky se nezalamují, zarovnání
+# mezerami zůstává), aby přeformátování neměnilo nic dalšího.
+resharper_csharp_wrap_ternary_expr_style = chop_if_long
+resharper_csharp_nested_ternary_style = autodetect
+resharper_csharp_indent_raw_literal_string = do_not_change
 resharper_csharp_wrap_before_ternary_opsigns = true
 csharp_space_after_cast = true
 resharper_csharp_extra_spaces = leave_all

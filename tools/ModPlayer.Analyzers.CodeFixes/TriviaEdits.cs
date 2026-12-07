@@ -193,9 +193,9 @@ internal sealed class TriviaEdits
     private static bool IsComment(SyntaxTrivia trivia)
     {
         return trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
-            || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
-            || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
-            || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
+               || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
+               || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
+               || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
     }
 
     private static string NewLineOf(SourceText text)
