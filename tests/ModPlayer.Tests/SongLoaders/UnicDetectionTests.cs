@@ -20,6 +20,19 @@ public sealed class UnicDetectionTests
         song.SourceFormat.Should().Be(UnicFormat);
     }
 
+    [Theory]
+    [InlineData(0x0A, 4820, 1084, 3724)]
+    [InlineData(0x19, 2352, 1840, 510)]
+    public void Checknobankh_UsesOriginalPaulaAddresses(int number, int length, int start, int repeatLength)
+    {
+        var song = SongLoader.LoadFromFile(SongFiles.PathOf("TestFiles/LaxityTracker2/checknobankh.unic"));
+        var instrument = song.Instruments[number];
+        instrument.Length.Should().Be(length);
+        instrument.LoopStart.Should().Be(start);
+        instrument.LoopLength.Should().Be(repeatLength);
+        instrument.PlayFullSampleBeforeLoop.Should().BeTrue();
+    }
+
     // Formáty, které přehrávač neumí, skončí NotSupportedException. Chrání proti UnicLoaderu, který dřív přijal
     // jakýkoli soubor a z cizích dat skládal šum nebo padal na indexech mimo soubor.
     [Theory]

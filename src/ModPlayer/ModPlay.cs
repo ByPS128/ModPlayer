@@ -669,7 +669,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 {
                     if (period > 0)
                     {
-                        trackData[track].InInstrumentPosition = 0;
+                        trackData[track].RestartSample();
                     }
                 }
             }
@@ -683,7 +683,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             {
                 if (effect != 3 && effect != 5)
                 {
-                    trackData[track].InInstrumentPosition = 0;
+                    trackData[track].RestartSample();
                 }
 
                 // If not a porta effect, then set the channels frequency to the
@@ -715,7 +715,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // If there is no instrument number or effect then we reset the position
                 if (instrumentNumber == 0 && effect == 0)
                 {
-                    trackData[track].InInstrumentPosition = 0;
+                    trackData[track].RestartSample();
                 }
 
                 // Now reset a few things
@@ -814,7 +814,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Instrument offset
                 case 0x09:
-                    trackData[track].InInstrumentPosition = note.EffectParameters << (FractionalBits + 8);
+                    trackData[track].RestartSample(note.EffectParameters << (FractionalBits + 8));
                     break;
 
                 // Volume Slide
@@ -1196,7 +1196,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
                             if (effectParameterY > 0 && tick % effectParameterY == effectParameterY - 1)
                             {
-                                trackData[track].InInstrumentPosition = 0;
+                                trackData[track].RestartSample();
                             }
 
                             break;
@@ -1207,7 +1207,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             {
                                 trackData[track].Volume = 0;
                                 trackData[track].MixVolume = trackData[track].Volume;
-                                trackData[track].InInstrumentPosition = 0;
+                                trackData[track].RestartSample();
                             }
 
                             break;
@@ -1217,7 +1217,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             if (tick == effectParameterY)
                             {
                                 trackData[track].MixVolume = trackData[track].Volume;
-                                trackData[track].InInstrumentPosition = 0;
+                                trackData[track].RestartSample();
                             }
 
                             break;
@@ -1449,6 +1449,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 instrumentLoopEnd = instrumentLength;
             }
 
+            var hasLoop = instrument.LoopLength > 2 && instrumentLoopEnd > instrumentLoopStart;
+            var cycleEnd = instrument.PlayFullSampleBeforeLoop && !trackData[track].InRepeat
+                ? instrumentLength
+                : instrumentLoopEnd;
             var inInstrumentPosition = trackData[track].InInstrumentPosition;
             var trackVolumeTable = volumeTable[trackData[track].MixVolume];
             var mixPosition = 0;
@@ -1466,17 +1470,19 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // If I'm a looping instrument then I need to check if it's time to loop back. I also need to figure out
                 // how many samples I can mix before I need to loop again
-                if (instrumentLoopEnd > 2 << FractionalBits)
+                if (hasLoop)
                 {
-                    if (inInstrumentPosition >= instrumentLoopEnd)
+                    if (inInstrumentPosition >= cycleEnd)
                     {
-                        //position -= instrumentLoopLength;
-                        inInstrumentPosition = instrumentLoopStart;
+                        var overshoot = inInstrumentPosition - cycleEnd;
+                        inInstrumentPosition = instrumentLoopStart + overshoot % (instrumentLoopEnd - instrumentLoopStart);
+                        cycleEnd = instrumentLoopEnd;
+                        trackData[track].InRepeat = true;
                     }
 
                     cycleSamplesToMix = Math.Min(
                         remainingSamplesToMix,
-                        (instrumentLoopEnd - inInstrumentPosition - 1) / deltapos + 1);
+                        (cycleEnd - inInstrumentPosition - 1) / deltapos + 1);
                     if (cycleSamplesToMix < 0)
                     {
                         cycleSamplesToMix = 0;
@@ -1513,6 +1519,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         var sample1 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[inInstrumentPosition >> FractionalBits]];
                         // Bounds check for the next sample to prevent IndexOutOfRangeException
                         var nextPosition = (inInstrumentPosition >> FractionalBits) + 1;
+                        if (hasLoop && nextPosition == cycleEnd >> FractionalBits)
+                        {
+                            nextPosition = instrument.LoopStart;
+                        }
+
                         if (nextPosition < instrument.Data.Length)
                         {
                             var sample2 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[nextPosition]];
