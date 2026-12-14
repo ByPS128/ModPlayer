@@ -286,6 +286,17 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
                 }
 
                 noteData.Period = UnicPeriods[period];
+                // Original replay table at $138c. Extended UNIC notes use the normal period lookup.
+                noteData.LaxityTuningStep = period switch
+                {
+                    <= 2 => 6,
+                    <= 5 => 5,
+                    <= 9 => 4,
+                    <= 14 => 3,
+                    <= 21 => 2,
+                    <= 36 => 1,
+                    _ => 0
+                };
                 // Index na skokovou tabulku ale použiju už tu pro MOD, protože v
                 //  mixéru již nechci řešit rozdílné formáty.
                 if (SongConstants.PeriodsIndex.TryGetValue(noteData.Period, out var periodIndex))

@@ -52,6 +52,18 @@ public sealed class TrackerTimingTests
         }
     }
 
+    [Theory]
+    [InlineData(true, 12)]
+    [InlineData(false, 18)]
+    public void PatternDelay_AdvancesAfterFormatSpecificDuration(bool laxity, int ticks)
+    {
+        var player = PlayerHarness.Prepare(LoadTimingSong(laxity, 0xE2, 6));
+        PlayerHarness.RenderTicks(player, ticks);
+        player.LastPlayedRow.Should().Be(0);
+        PlayerHarness.RenderTicks(player, 1);
+        player.LastPlayedRow.Should().Be(1);
+    }
+
     [Fact]
     public void Checknobankh_OpeningDelayedNotesSoundTheSameAfterExport()
     {

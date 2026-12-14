@@ -38,3 +38,28 @@ Pro měření z 15. prosince 2026 jsme použili stejnou rutinu, obraz ADF a emul
 Další kandidát k ověření je jemné ladění. Kód na 0xF64 až 0xF84 počítá periodu pomocí tabulky a násobení podepsanou hodnotou; náš přehrávač používá protrackerovou tabulku period. Přesnou shodu je třeba proměřit pro kombinace not a ladění. Tato kontrola nesrovnávala kompletní zvukovou stopu s fyzickou Amigou.
 
 Referenční chování MODu je dohledatelné v metodách retrigNote a noteDelay. [ProTracker 2, zdrojový kód](https://github.com/8bitbubsy/pt2-clone/blob/master/src/pt2_replayer.c) · [Převod Dxx v ProWizardu](https://github.com/neumatho/NostalgicPlayer/blob/HEAD/Source/Agents/ModuleConverters/ProWizardConverter/Formats/UnicTrackerFormatBase.cs)
+
+## Porovnání jednotlivých kanálů po opravě hlasitosti, periody a EEx
+
+Porovnáno 27 160 dvojic řádek–kanál, celkem 156 800 dvojic krok–kanál. Referencí je emulovaný kód dema. V každém kroku se kontrolovala hlasitost uprostřed kroku, perioda jen při nenulové hlasitosti na obou stranách. Ve všech 12 kanálech vyšlo nula rozdílů obou registrů. Čas zvuku se pro porovnání zarovnal samostatně na začátek každého řádku.
+
+Tabulka uvádí počet aktivních řádků s rozdílem efektivní amplitudy alespoň 6 dB před a po opravě. Poslední sloupec je medián korelace průběhu po opravě při posunu nejvýše 88 vzorků.
+
+| Skladba | Kanál | Před | Po | Korelace |
+|---|---:|---:|---:|---:|
+| Intro | 1 | 300 | 0 | 0,566 |
+| Intro | 2 | 88 | 0 | 0,935 |
+| Intro | 3 | 252 | 0 | 0,686 |
+| Intro | 4 | 60 | 0 | 0,623 |
+| checknobankh | 1 | 32 | 2 | 0,881 |
+| checknobankh | 2 | 91 | 0 | 0,950 |
+| checknobankh | 3 | 65 | 4 | 0,915 |
+| checknobankh | 4 | 80 | 1 | 0,955 |
+| Part2 | 1 | 80 | 12 | 0,699 |
+| Part2 | 2 | 135 | 18 | 0,827 |
+| Part2 | 3 | 27 | 12 | 0,898 |
+| Part2 | 4 | 111 | 9 | 0,756 |
+
+Společné opravy pokrývají velikost posunu hlasitosti a 64krokovou fázi vibrata. Jen UNIC má vlastní jemné ladění dle původní tabulky na $138c, odpočítávání fáze arpeggia, průběžné zpracování efektů při EEx a časování zápisu periody na řádku bez nové noty. Při rychlosti 6 trvá EE2 u UNIC 12 kroků, u MODu 18. Automatický test ověřuje obě větve.
+
+Zbývající odchylky mají měřitelně různý průběh. V checknobankh na pozici 32, řádku 1 a kanálu 1 činí dozvuk po C00 v referenci jen 14 vzorků nad amplitudou 32. V Part2 na pozici 1, řádku 6 a kanálu 1 má reference signál až od vzorku 5023, náš kanál je po celý řádek tichý. K odlišení zpoždění DMA, polohy ve vzorku a vyhlazení výstupu porovnat zápisy adresy a délky vzorku s jeho skutečnou pozicí kolem těchto dvou událostí. Dále má smysl odděleně ověřit časovač CIA pouze pro Laxity. Začátek posledního řádku Part2 se liší o 20 151 vzorků při 44,1 kHz.

@@ -23,6 +23,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private ChannelsVariation channelsKind;
     private RowData currentRow; // Pointer to the current row being played
     private int order; // Current order being played
+    private int? extendedRowTicks; // Laxity EEx extends the current countdown.
     private int patternDelay; // The number of repetitions of the same row of the pattern.
     private int row; // Current row being played
     private int speed; // Speed of mod being played
@@ -574,7 +575,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
         // Move on to next tick
         tick++;
-        if (tick >= speed)
+        if (tick >= (extendedRowTicks ?? speed))
         {
             tick = 0;
         }
@@ -641,6 +642,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private void UpdateRow()
     {
+        extendedRowTicks = null;
         var neworder = order;
         var newrow = row;
         var positionJumpOnRow = false; // Řádek má skok Bxx nebo Dxx
@@ -684,6 +686,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 if (!deferTrigger && effect != 3 && effect != 5)
                 {
                     trackData[track].RestartSample();
+                    if ((trackData[track].VibratoWaveForm & 4) == 0)
+                    {
+                        trackData[track].VibratoPhase = 0;
+                    }
                 }
 
                 // If not a porta effect, then set the channels frequency to the
@@ -696,7 +702,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Remember the note
                         trackData[track].PeriodIndex = note.PeriodIndex;
                         var periodIndex = trackData[track].PeriodIndex + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
-                        if (periodIndex >= 0 && periodIndex < SongConstants.ProTrackerPeriods.Length)
+                        if (note.LaxityTuningStep > 0)
+                        {
+                            trackData[track].Period_tuned = period - note.LaxityTuningStep * song.Instruments[instrumentNumber].FineTune;
+                        }
+                        else if (periodIndex >= 0 && periodIndex < SongConstants.ProTrackerPeriods.Length)
                         {
                             trackData[track].Period_tuned = SongConstants.ProTrackerPeriods[periodIndex];
                         }
@@ -752,7 +762,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                     if (note.Period > 0)
                     {
-                        trackData[track].Porta = note.Period;
+                        trackData[track].Porta = note.Period - note.LaxityTuningStep * song.Instruments[instrumentNumber].FineTune;
                     }
 
                     if (effectParameters > 0 && effect == 0x3)
@@ -1002,7 +1012,18 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Pattern delay
                         case 0x0E:
-                            patternDelay = effectParameterY;
+                            if (song.Timing == EffectTiming.Laxity)
+                            {
+                                var duration = speed * effectParameterY;
+                                extendedRowTicks = duration == 0
+                                    ? 65536
+                                    : duration;
+                            }
+                            else
+                            {
+                                patternDelay = effectParameterY;
+                            }
+
                             break;
 
                         // Invert loop
@@ -1036,7 +1057,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // If we have something playing then set the frequency
-            if (!deferTrigger && trackData[track].Period_tuned > 0)
+            var writePeriod = song.Timing != EffectTiming.Laxity || (period > 0 && effect is not (3 or 5));
+            if (writePeriod && !deferTrigger && trackData[track].Period_tuned > 0)
             {
                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
             }
@@ -1077,6 +1099,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             var effectParameterX = note.EffectParameterX;
             var effectParameterY = note.EffectParameterY;
 
+            // The Kefrens replay restores the channel period on ordinary effect ticks.
+            if (song.Timing == EffectTiming.Laxity && trackData[track].Period_tuned > 0
+                && (effect == 0 && effectParameters == 0 || effect is 0xA or 0xC))
+            {
+                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+            }
+
             // Process it
             switch (effect)
             {
@@ -1085,7 +1114,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     if (effectParameters > 0)
                     {
                         var period = trackData[track].Period_tuned;
-                        switch (tick % 3)
+                        var step = song.Timing == EffectTiming.Laxity
+                            ? (((extendedRowTicks ?? speed) - tick) & 31) % 3
+                            : tick % 3;
+                        switch (step)
                         {
                             case 0:
                                 period = trackData[track].Period_tuned;
@@ -1138,16 +1170,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // Porta + Vol Slide
                 case 0x05:
                     DoPorta(track);
-                    SlideVolume(track, effectParameterX - effectParameterY);
+                    SlideVolume(track, effectParameterX != 0 ? effectParameterX : -effectParameterY);
                     trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
                 // Vibrato + Vol Slide
                 case 0x06:
                     DoVibrato(track);
-                    trackData[track].VibratoSlideUp = effectParameterX;
-                    trackData[track].VibratoSlideDown = effectParameterY;
-                    SlideVolume(track);
+                    SlideVolume(track, effectParameterX != 0 ? effectParameterX : -effectParameterY);
                     trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
@@ -1166,7 +1196,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Volume slide
                 case 0x0A:
-                    SlideVolume(track, effectParameterX - effectParameterY);
+                    SlideVolume(track, effectParameterX != 0 ? effectParameterX : -effectParameterY);
                     trackData[track].MixVolume = trackData[track].Volume;
                     break;
 
@@ -1189,7 +1219,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Retrig note
                         case 0x9:
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
-                            if (song.Timing.Retrigger(effectParameterY, tick, speed, note.Period > 0))
+                            var rowTicks = extendedRowTicks ?? speed;
+                            if (song.Timing.Retrigger(effectParameterY, tick, rowTicks, note.Period > 0))
                             {
                                 trackData[track].RestartSample();
                             }
@@ -1214,7 +1245,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                             }
 
-                            if (tick == effectParameterY && song.Timing.TriggerDelayedNote(note.Period > 0))
+                            if (tick == (extendedRowTicks ?? speed) - speed + effectParameterY && song.Timing.TriggerDelayedNote(note.Period > 0))
                             {
                                 trackData[track].MixVolume = trackData[track].Volume;
                                 trackData[track].RestartSample();
@@ -1255,68 +1286,23 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private void DoVibrato(int track)
     {
-        if (trackData[track].VibratoSpeed == 0)
+        var channel = trackData[track];
+        var phase = channel.VibratoPhase;
+        var index = phase & 31;
+        var amplitude = (channel.VibratoWaveForm & 3) switch
         {
-            return;
+            0 => SongConstants.SineTable32[index],
+            1 => phase < 32 ? index << 3 : 255 - (index << 3),
+            _ => 255
+        };
+        var delta = amplitude * channel.VibratoDepth >> 7;
+        var period = channel.Period_tuned + (phase < 32 ? delta : -delta);
+        if (period > 0)
+        {
+            channel.FrequencyInHz = Period2Frequency(period);
         }
 
-        var vibratoValue = 0;
-        var sineIndex = (trackData[track].SinePosition & 62) - 31;
-        switch (trackData[track].VibratoWaveForm)
-        {
-            // Obrázky průběhů v komentářích jsou zarovnané do sloupců, formátovač s nimi nesmí hýbat.
-            // @formatter:off
-            case 0: // sine (default)                                                     //   /\    /\     (2 cycles shown)
-                vibratoValue = SongConstants.SineTable32[Math.Abs(sineIndex) + /*1*/ +0]; //     \/    \/
-                break;
-
-            case 1: // ramp down                      //   | \   | \
-                sineIndex = Math.Abs(sineIndex) << 3; //       \ |   \ |
-                if (sineIndex < 0) // ramp down
-                {
-                    sineIndex = 0;
-                }
-
-                if (trackData[track].SinePosition < 0)
-                {
-                    sineIndex = 255 - sineIndex;
-                }
-
-                vibratoValue = sineIndex;
-                break;
-
-            case 2: // square       //    ,--,  ,--,
-                vibratoValue = 255; //       '--'  '--'
-                break;
-            // @formatter:on
-
-            default:
-                // warning (variable might not have been initialized)
-                vibratoValue = SongConstants.SineTable32[Math.Abs(sineIndex) + 1];
-                break;
-        }
-
-        vibratoValue *= trackData[track].VibratoDepth;
-        vibratoValue >>= 7;
-        if (sineIndex > 0)
-        {
-            // Checking due to division by zero.
-            if (trackData[track].Period_tuned + vibratoValue > 0)
-            {
-                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned + vibratoValue);
-            }
-        }
-        else
-        {
-            // Checking due to division by zero.
-            if (trackData[track].Period_tuned - vibratoValue > 0)
-            {
-                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned - vibratoValue);
-            }
-        }
-
-        // I remember the course of the vibrato.
-        trackData[track].SinePosition = trackData[track].SinePosition % 62 + trackData[track].VibratoSpeed;
+        channel.VibratoPhase = (phase + channel.VibratoSpeed) & 63;
     }
 
     private void DoPorta(int track)
@@ -1354,20 +1340,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         trackData[track].Volume = Clip(
-            trackData[track].Volume + amount + amount,
+            trackData[track].Volume + amount,
             SongConstants.VolumeMin,
             SongConstants.VolumeMax);
-    }
-
-    private void SlideVolume(int track)
-    {
-        var slideAmount = trackData[track].VibratoSlideUp - trackData[track].VibratoSlideDown;
-        if (slideAmount == 0)
-        {
-            return;
-        }
-
-        SlideVolume(track, slideAmount);
     }
 
     /// <param name="chunkStartFrame">Pozice úseku ve výstupu (snímky od PrepareToPlay), kam se ukládají vzorky kanálů.</param>
