@@ -2,6 +2,8 @@
 
 public record Song
 {
+    internal bool UsesLaxityTiming { get; set; }
+
     public string Mark { get; internal set; }
     public string Name { get; internal set; }
     public int NumberOfTracks { get; internal set; }

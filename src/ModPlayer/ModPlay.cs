@@ -659,18 +659,18 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             var effectParameterX = note.EffectParameterX;
             var effectParameterY = note.EffectParameterY;
 
+            var delayNote = effect == 0xE && effectParameterX == 0xD;
+            var deferTrigger = delayNote && (effectParameterY > 0 || song.UsesLaxityTiming || period <= 0);
+
             // Are we changing the instrument being played?
             if (instrumentNumber > 0)
             {
                 trackData[track].InstrumentNumber = instrumentNumber;
                 trackData[track].Volume = song.Instruments[instrumentNumber].Volume;
                 trackData[track].MixVolume = trackData[track].Volume;
-                if (effect != 3 && effect != 5)
+                if (!deferTrigger)
                 {
-                    if (period > 0)
-                    {
-                        trackData[track].RestartSample();
-                    }
+                    trackData[track].PlayingInstrumentNumber = instrumentNumber;
                 }
             }
             else
@@ -681,7 +681,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             // Are we changing the frequency being played?
             if (period >= 0)
             {
-                if (effect != 3 && effect != 5)
+                if (!deferTrigger && effect != 3 && effect != 5)
                 {
                     trackData[track].RestartSample();
                 }
@@ -969,7 +969,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Retrig Note
                         case 0x09:
-                            break; // tick effect
+                            if (!song.UsesLaxityTiming && effectParameterY > 0 && period <= 0)
+                            {
+                                trackData[track].RestartSample();
+                            }
+
+                            break;
 
                         // Fine volside up
                         case 0x0A:
@@ -990,16 +995,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             if (effectParameterY == 0)
                             {
                                 trackData[track].Volume = 0;
-                                trackData[track].MixVolume = 0;
-                            }
-
-                            break;
-
-                        // Delay note
-                        case 0x0D:
-                            // ED0 notu nezpožďuje; ztlumení by v ticku 0 už nikdo neodblokoval.
-                            if (effectParameterY > 0)
-                            {
                                 trackData[track].MixVolume = 0;
                             }
 
@@ -1041,7 +1036,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // If we have something playing then set the frequency
-            if (trackData[track].Period_tuned > 0)
+            if (!deferTrigger && trackData[track].Period_tuned > 0)
             {
                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
             }
@@ -1194,7 +1189,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Retrig note
                         case 0x9:
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
-                            if (effectParameterY > 0 && tick % effectParameterY == effectParameterY - 1)
+                            var retriggerCounter = song.UsesLaxityTiming
+                                ? speed - tick
+                                : tick;
+                            if (effectParameterY > 0 && retriggerCounter % effectParameterY == 0)
                             {
                                 trackData[track].RestartSample();
                             }
@@ -1214,7 +1212,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Delay note
                         case 0xD:
-                            if (tick == effectParameterY)
+                            if (trackData[track].Period_tuned > 0)
+                            {
+                                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                            }
+
+                            if (tick == effectParameterY && (note.Period > 0 || song.UsesLaxityTiming))
                             {
                                 trackData[track].MixVolume = trackData[track].Volume;
                                 trackData[track].RestartSample();
@@ -1410,7 +1413,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // Make sure I'm actually playing something
-            if (trackData[track].InstrumentNumber <= 0 || trackData[track].InstrumentNumber > song.InstrumentsCount)
+            var playingInstrument = trackData[track].PlayingInstrumentNumber;
+            if (playingInstrument <= 0 || playingInstrument >= song.Instruments.Length)
             {
                 continue;
             }
@@ -1422,8 +1426,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // Make sure this instrument actually contains sound data
-            if (song.Instruments[trackData[track].InstrumentNumber].Data == null ||
-                song.Instruments[trackData[track].InstrumentNumber].Data.Length == 0)
+            var instrument = song.Instruments[playingInstrument];
+            if (instrument.Data is null || instrument.Data.Length == 0)
             {
                 continue;
             }
@@ -1440,7 +1444,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 continue;
             }
 
-            var instrument = song.Instruments[trackData[track].InstrumentNumber];
             var instrumentLength = instrument.Length << FractionalBits;
             var instrumentLoopStart = instrument.LoopStart << FractionalBits;
             var instrumentLoopEnd = (instrument.LoopStart + instrument.LoopLength) << FractionalBits;
@@ -1516,7 +1519,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     int volumeAdjustedSampleValue;
                     if (ResamplingEnabled)
                     {
-                        var sample1 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[inInstrumentPosition >> FractionalBits]];
+                        var sample1 = trackVolumeTable[instrument.Data[inInstrumentPosition >> FractionalBits]];
                         // Bounds check for the next sample to prevent IndexOutOfRangeException
                         var nextPosition = (inInstrumentPosition >> FractionalBits) + 1;
                         if (hasLoop && nextPosition == cycleEnd >> FractionalBits)
@@ -1526,7 +1529,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         if (nextPosition < instrument.Data.Length)
                         {
-                            var sample2 = trackVolumeTable[song.Instruments[trackData[track].InstrumentNumber].Data[nextPosition]];
+                            var sample2 = trackVolumeTable[instrument.Data[nextPosition]];
                             var frac1 = inInstrumentPosition & ((1 << FractionalBits) - 1);
                             var frac2 = (1 << FractionalBits) - frac1;
                             volumeAdjustedSampleValue = (sample1 * frac2 + sample2 * frac1) >> FractionalBits;

@@ -17,10 +17,13 @@ public record TrackData
     /// </summary>
     public int InInstrumentPosition { get; set; }
 
+    internal int PlayingInstrumentNumber { get; set; }
+
     internal bool InRepeat { get; set; }
 
     internal void RestartSample(int position = 0)
     {
+        PlayingInstrumentNumber = InstrumentNumber;
         InInstrumentPosition = position;
         InRepeat = false;
     }

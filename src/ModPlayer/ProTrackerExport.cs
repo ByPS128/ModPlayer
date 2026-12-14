@@ -127,15 +127,9 @@ public sealed class ProTrackerExport
     private static void WriteNote(Stream output, NoteData note)
     {
         var period = Math.Max(0, note.Period);
-        var parameter = note.EffectParameters;
-        if (note.Effect == 13)
-        {
-            parameter = parameter / 10 * 16 + parameter % 10;
-        }
-
         output.WriteByte((byte)((note.InstrumentNumber & 16) | (period >> 8)));
         output.WriteByte((byte)period);
         output.WriteByte((byte)((note.InstrumentNumber << 4) | note.Effect));
-        output.WriteByte((byte)parameter);
+        output.WriteByte((byte)note.EffectParameters);
     }
 }

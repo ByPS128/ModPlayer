@@ -29,10 +29,7 @@ public sealed class ProTrackerExportTests
                 saved.Period.Should().Be(original.Period);
                 saved.InstrumentNumber.Should().Be(original.InstrumentNumber);
                 saved.Effect.Should().Be(original.Effect);
-                var value = saved.Effect == 13
-                    ? saved.EffectParameterX * 10 + saved.EffectParameterY
-                    : saved.EffectParameters;
-                value.Should().Be(original.EffectParameters);
+                saved.EffectParameters.Should().Be(original.EffectParameters);
             }
 
             for (var i = 1; i < song.InstrumentsCount; i++)

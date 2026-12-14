@@ -130,6 +130,7 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
     private void SetupBasicProperties()
     {
         song.SourceFormat = FormatName;
+        song.UsesLaxityTiming = true;
         song.NumberOfTracks = 4;
         song.RowsPerPattern = 64;
         song.InstrumentsCount = 32;
@@ -303,6 +304,14 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
             // Jaký efekt se bude používat?
             noteData.Effect = b1 & 0x0F;
             // Oba parametry dohromady dávají bajt, to se občas používá.
+            if (noteData.Effect == 0xD)
+            {
+                // Laxity stores a binary row number; the shared model uses ProTracker decimal digits.
+                b2 = b2 < 64
+                    ? b2 / 10 * 16 + b2 % 10
+                    : 0;
+            }
+
             noteData.EffectParameters = b2;
             // Někdy ale se tento bajt rozdělí na horní a dolní 4 bity a pak získám parametry x a y.
             noteData.EffectParameterX = b2 >> 4; // Vyčtu paramet x.
