@@ -11,6 +11,25 @@ public sealed class ChannelSamplesTests
     private const short ToneSample = 3200;
     private const int Ticks = PlayerHarness.FramesPerTickAt125Bpm;
 
+    [Fact]
+    public void FullSampleBeforeLoop_PlaysTailOnceThenRepeatsAcrossReads()
+    {
+        byte[] data = [10, 10, 20, 20, 20, 20, 30, 30];
+        var song = new SongBuilder()
+            .WithInstrument(1, data, loopStart: 2, loopLength: 4)
+            .WithNote(row: 0, track: 1, period: 428, instrument: 1)
+            .Build();
+        song.Instruments[1].PlayFullSampleBeforeLoop = true;
+        var player = PlayerHarness.Prepare(song);
+        player.ResamplingEnabled = false;
+        player.ChannelSamplesEnabled = true;
+        PlayerHarness.RenderFrames(player, 160, 7);
+        var samples = new short[160];
+        player.CopyChannelSamples(1, samples);
+        var runs = samples.Where((sample, index) => index == 0 || samples[index - 1] != sample);
+        runs.Should().Equal(640, 1280, 1920, 1280);
+    }
+
     // Bez zapnutí mixer vzorky kanálů neukládá (nic to nestojí) a kopie je ticho. Chrání výkon přehrávače bez UI.
     [Fact]
     public void CopyChannelSamples_Disabled_ReturnsFalseAndSilence()

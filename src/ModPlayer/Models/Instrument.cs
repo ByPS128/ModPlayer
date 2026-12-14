@@ -19,6 +19,8 @@ public record Instrument
 
     public int LoopLength { get; set; }
 
+    public bool PlayFullSampleBeforeLoop { get; set; }
+
     public int LoopEnd { get; set; }
 
     public byte[] Data { get; set; }

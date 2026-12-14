@@ -155,7 +155,16 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
             song.Instruments[i].Volume = songData[index++];
             song.Instruments[i].LoopStart = ReadAmigaWord(songData, ref index);
             song.Instruments[i].LoopLength = ReadAmigaWord(songData, ref index);
-            song.Instruments[i].LoopEnd = song.Instruments[i].LoopStart + song.Instruments[i].LoopLength;
+            var instrument = song.Instruments[i];
+            // Desert Dream $0F08..$0F16: repeat offset in four-byte units, length in words.
+            // Retain the word offset for variants where the larger offset would exceed the sample.
+            if (instrument.LoopLength > 2 && 2 * instrument.LoopStart + instrument.LoopLength <= instrument.Length)
+            {
+                instrument.LoopStart *= 2;
+            }
+
+            instrument.PlayFullSampleBeforeLoop = true;
+            instrument.LoopEnd = instrument.LoopStart + instrument.LoopLength;
 
             // Fix loop end in case it goes too far
             if (song.Instruments[i].LoopEnd > song.Instruments[i].Length)
