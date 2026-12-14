@@ -43,6 +43,34 @@ internal sealed class MainWindow : Window
 
     protected override bool OnKeyDown(Key key)
     {
+        if (key == Key.S.WithCtrl && player.Visible && session.Export is { } export)
+        {
+            var path = Path.ChangeExtension(session.CurrentFile!, ".mod");
+            if (string.Equals(path, session.CurrentFile, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Query(app, "Export failed", "The source already has a .mod extension.", "OK");
+                return true;
+            }
+
+            var overwrite = File.Exists(path);
+            if (overwrite && MessageBox.Query(app, "Replace existing MOD?", path, "Cancel", "Replace") != 1)
+            {
+                return true;
+            }
+
+            try
+            {
+                export.Save(path, overwrite);
+                MessageBox.Query(app, "Export complete", path, "OK");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                MessageBox.Query(app, "Export failed", exception.Message, "OK");
+            }
+
+            return true;
+        }
+
         if (key == Key.Q.WithCtrl)
         {
             app.RequestStop();

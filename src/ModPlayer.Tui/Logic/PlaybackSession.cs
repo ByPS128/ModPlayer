@@ -47,6 +47,8 @@ internal sealed class PlaybackSession
         ? playlist[CurrentIndex]
         : null;
 
+    public ProTrackerExport? Export { get; private set; }
+
     public Song? CurrentSong { get; private set; }
 
     /// <summary>
@@ -217,6 +219,7 @@ internal sealed class PlaybackSession
         player.Stop();
         CurrentIndex = -1;
         CurrentSong = null;
+        Export = null;
     }
 
     private int CurrentOrder()
@@ -260,6 +263,9 @@ internal sealed class PlaybackSession
         }
 
         player.Stop();
+        Export = song.SourceFormat == SongLoaders.UnicLoader.FormatName
+            ? new ProTrackerExport(song)
+            : null;
         player.PrepareToPlay(song, SampleRate, BitsPerSample, ChannelsVariation.StereoPan, masterVolume);
         player.SetStereoPan(stereoPan);
         if (player.EqualizerBandsCount == 0)

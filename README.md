@@ -37,6 +37,7 @@ dotnet run --project src/ModPlayer.Tui -- path\to\song.mod
 | Key | Action |
 |---|---|
 | Enter, Backspace | play the song or open the folder, parent folder |
+| Ctrl+S | export the playing Laxity Tracker song as a ProTracker MOD beside the source file; confirm to replace an existing MOD |
 | Space | pause and resume |
 | ← → | previous and next order |
 | ↑ ↓ | volume (0 to 64) |
