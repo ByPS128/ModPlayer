@@ -109,10 +109,13 @@ internal sealed class PlayerView : View
             DrawInstruments(song, snapshot, channelsWidth + 1, HeaderHeight + 1, height - 2 - HeaderHeight);
         }
 
+        var help = session.Export is null
+            ? HelpText
+            : " Ctrl+S export MOD " + HelpText;
         Put(
             0,
             height - 1,
-            DisplayText.Fit(EqualizerOpen ? EqualizerHelpText : HelpText, width),
+            DisplayText.Fit(EqualizerOpen ? EqualizerHelpText : help, width),
             Palette.Help);
         return true;
     }

@@ -9,6 +9,8 @@ namespace ModPlayer.SongLoaders;
 /// </summary>
 public sealed class UnicLoader : Loaderbase, ISongLoader
 {
+    public const string FormatName = "Laxity Tracker (Kefrens)";
+
     // Frequency table for UNIC format.
     // 5 octaves
     // UNIC Tracker does not store periods in the music file, but only indey do
@@ -127,7 +129,7 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
 
     private void SetupBasicProperties()
     {
-        song.SourceFormat = "Laxity Tracker (Kefrens)";
+        song.SourceFormat = FormatName;
         song.NumberOfTracks = 4;
         song.RowsPerPattern = 64;
         song.InstrumentsCount = 32;
