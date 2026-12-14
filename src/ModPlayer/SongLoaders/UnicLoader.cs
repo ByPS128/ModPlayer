@@ -130,7 +130,7 @@ public sealed class UnicLoader : Loaderbase, ISongLoader
     private void SetupBasicProperties()
     {
         song.SourceFormat = FormatName;
-        song.UsesLaxityTiming = true;
+        song.Timing = EffectTiming.Laxity;
         song.NumberOfTracks = 4;
         song.RowsPerPattern = 64;
         song.InstrumentsCount = 32;

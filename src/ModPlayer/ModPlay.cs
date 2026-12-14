@@ -660,7 +660,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             var effectParameterY = note.EffectParameterY;
 
             var delayNote = effect == 0xE && effectParameterX == 0xD;
-            var deferTrigger = delayNote && (effectParameterY > 0 || song.UsesLaxityTiming || period <= 0);
+            var deferTrigger = delayNote && song.Timing.DeferNoteStart(effectParameterY, period > 0);
 
             // Are we changing the instrument being played?
             if (instrumentNumber > 0)
@@ -969,7 +969,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Retrig Note
                         case 0x09:
-                            if (!song.UsesLaxityTiming && effectParameterY > 0 && period <= 0)
+                            if (song.Timing.Retrigger(effectParameterY, 0, speed, period > 0))
                             {
                                 trackData[track].RestartSample();
                             }
@@ -1189,10 +1189,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         // Retrig note
                         case 0x9:
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
-                            var retriggerCounter = song.UsesLaxityTiming
-                                ? speed - tick
-                                : tick;
-                            if (effectParameterY > 0 && retriggerCounter % effectParameterY == 0)
+                            if (song.Timing.Retrigger(effectParameterY, tick, speed, note.Period > 0))
                             {
                                 trackData[track].RestartSample();
                             }
@@ -1217,7 +1214,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                             }
 
-                            if (tick == effectParameterY && (note.Period > 0 || song.UsesLaxityTiming))
+                            if (tick == effectParameterY && song.Timing.TriggerDelayedNote(note.Period > 0))
                             {
                                 trackData[track].MixVolume = trackData[track].Volume;
                                 trackData[track].RestartSample();
