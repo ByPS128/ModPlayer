@@ -71,6 +71,55 @@ public sealed class TrackerTimingTests
         player.LastPlayedRow.Should().Be(1);
     }
 
+    // Na běžném řádku rutiny Kefrens ED0 notu nespustí. EE2 na jiném kanálu posune její nástup do kroku 6.
+    // Krátký vzorek dozní během jednoho kroku, takže zvuk prozradí i předčasné nebo opakované spuštění.
+    [Theory]
+    [InlineData(false, 6, -1)]
+    [InlineData(true, 12, 6)]
+    public void Laxity_ED0_PlaysOnlyOnTheMeasuredTick(bool extendRow, int rowTicks, int attackTick)
+    {
+        var song = LoadTimingSong(laxity: true, parameter: 0xD0);
+        if (extendRow)
+        {
+            song.Patterns[0].Row[0].Note[1] = new NoteData
+            {
+                Effect = 14,
+                EffectParameters = 0xE2,
+                EffectParameterX = 14,
+                EffectParameterY = 2
+            };
+        }
+
+        using var player = PlayerHarness.Prepare(song);
+        for (var tick = 0; tick < rowTicks; tick++)
+        {
+            var frames = FrameAtTick(true, tick + 1) - FrameAtTick(true, tick);
+            var audio = PlayerHarness.RenderFrames(player, frames);
+            audio.Any(value => value != 0).Should().Be(tick == attackTick, $"tick {tick}");
+            player.LastPlayedRow.Should().Be(0);
+        }
+
+        PlayerHarness.RenderFrames(player, 1);
+        player.LastPlayedRow.Should().Be(1);
+    }
+
+    // Při EE0 podteče 16bitové počítadlo Kefrens. Ověřujeme poslední krok řádku i první krok následujícího.
+    [Fact]
+    public void Laxity_EE0_AdvancesToNextRowAfter65536Ticks()
+    {
+        var song = LoadTimingSong(laxity: true, parameter: 0xE0);
+        using var player = PlayerHarness.Prepare(song, sampleRate: 100);
+
+        // Původní rutina strávila na řádku 931 279 617 cyklů CIA, při 100 Hz tedy 131 280 celých snímků.
+        PlayerHarness.RenderFrames(player, 131_280);
+        var last = player.GetPlaybackSnapshot()!;
+        (last.Row, last.Tick).Should().Be((0, 65_535));
+
+        PlayerHarness.RenderFrames(player, 1);
+        var next = player.GetPlaybackSnapshot()!;
+        (next.Row, next.Tick).Should().Be((1, 0));
+    }
+
     [Fact]
     public void Checknobankh_OpeningDelayedNoteAttacksSurviveExport()
     {
@@ -147,7 +196,7 @@ public sealed class TrackerTimingTests
         return (int) (cycles * 44100 / 709379);
     }
 
-    private static Song LoadTimingSong(bool laxity, byte parameter, int speed)
+    private static Song LoadTimingSong(bool laxity, byte parameter, int? speed = null)
     {
         var bytes = laxity
             ? UnicFileBuilder.Create()
@@ -160,8 +209,12 @@ public sealed class TrackerTimingTests
             : 4;
         bytes[parameterOffset - 1] |= 14;
         bytes[parameterOffset] = parameter;
-        bytes[parameterOffset + eventSize - 1] = 15;
-        bytes[parameterOffset + eventSize] = (byte)speed;
+        if (speed.HasValue)
+        {
+            bytes[parameterOffset + eventSize - 1] = 15;
+            bytes[parameterOffset + eventSize] = (byte) speed.Value;
+        }
+
         return SongLoader.LoadFromSpan(bytes);
     }
 }

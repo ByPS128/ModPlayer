@@ -5,6 +5,23 @@ namespace ModPlayer.Tests.SongLoaders;
 
 public sealed class SongLoaderTests
 {
+    // Obě značky MODu přijmou úplný soubor i přídavná data. Chybějící bajt vzorku musí odhalit už rozpoznání.
+    [Theory]
+    [InlineData("M.K.")]
+    [InlineData("M!K!")]
+    public void CanHandle_ModSignatureRequiresCompletePatternsAndSamples(string mark)
+    {
+        var file = ModFileBuilder.Create(mark: mark);
+        var loader = new ModLoader();
+
+        loader.CanHandle(file).Should().BeTrue();
+        loader.CanHandle([.. file, 0]).Should().BeTrue();
+        loader.CanHandle(file.AsSpan(0, file.Length - 1)).Should().BeFalse();
+
+        file[1079] = 1; // Poslední položka pořadí odkazuje na druhý vzor, který se do souboru nevejde.
+        loader.CanHandle(file).Should().BeFalse();
+    }
+
     // Druhé načtení nesmí přepsat skladbu vrácenou prvním načtením. Chrání aplikaci, která drží víc skladeb naráz
     // (playlist, příprava další skladby během přehrávání).
     [Fact]

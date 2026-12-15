@@ -5,20 +5,40 @@ namespace ModPlayer.SongLoaders;
 
 public class ModLoader : Loaderbase, ISongLoader
 {
+    private const int MarkOffset = 1080;
+    private const int HeaderSize = MarkOffset + 4;
+
     public override bool CanHandle(Span<byte> songData)
     {
-        if (songData.Length < 1084)
+        if (songData.Length < HeaderSize)
         {
             return false;
         }
 
-        var modKind = Encoding.ASCII.GetString(songData.Slice(1080, 4));
+        var modKind = Encoding.ASCII.GetString(songData[MarkOffset..HeaderSize]);
         if (modKind is not "M.K." and not "M!K!")
         {
             return false;
         }
 
-        return true;
+        // UNIC 1 může mít stejnou značku, ale jeho noty zabírají tři bajty místo čtyř.
+        // Stejně jako ReadSongData započítáme i vzory uvedené za koncem hraného pořadí.
+        var patternCount = 0;
+        foreach (var order in songData[952..MarkOffset])
+        {
+            patternCount = Math.Max(patternCount, order + 1);
+        }
+
+        const int patternSize = 64 * 4 * 4; // řádky × kanály × bajty na notu
+        var requiredBytes = HeaderSize + patternCount * patternSize;
+        for (var instrument = 0; instrument < 31; instrument++)
+        {
+            // Za názvem skladby je 31 hlaviček po 30 bajtech. Délka vzorku následuje po názvu nástroje.
+            var lengthOffset = 20 + instrument * 30 + 22;
+            requiredBytes += ReadAmigaWord(songData, ref lengthOffset);
+        }
+
+        return songData.Length >= requiredBytes;
     }
 
     public override Song Load(Span<byte> songData)
@@ -29,7 +49,7 @@ public class ModLoader : Loaderbase, ISongLoader
         }
 
         var index = 0;
-        song.Mark = Encoding.ASCII.GetString(songData.Slice(1080, 4));
+        song.Mark = Encoding.ASCII.GetString(songData[MarkOffset..HeaderSize]);
         song.Name = Encoding.ASCII.GetString(songData.Slice(index, 20));
         index += 20;
 
