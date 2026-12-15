@@ -116,7 +116,7 @@ public sealed class PlaybackSnapshotTests
             Volume: 40,
             IsOn: true,
             LoopRow: 0,
-            LoopCount: -1));
+            LoopCount: -1) { BasePeriod = 428 });
         channels[0].InstrumentNumber.Should().Be(0);
         channels[2].IsOn.Should().BeFalse();
     }

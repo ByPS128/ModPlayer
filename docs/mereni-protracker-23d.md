@@ -19,3 +19,11 @@ V uvedených společných krocích se shodovala perioda i hlasitost všech kaná
 kroky podle řádků. Na pozici 31, řádku 63 náš zvolený výklad F20 přidává 31 kroků a jiné tempo přetrvá až do F30.
 V cndmcrrp samotné volání editoru zpracovávající F00 nevytvoří další slyšitelný interval. Porovnání hodnot
 registrů neověřuje signál mezi zápisy, adresy DMA, filtry ani výstupní zvuk vzorek po vzorku.
+
+## Zastřižení noty EC2 a pozdější C40
+
+Soubor `src/ModPlayer/Mods/TestFiles/NoteCut/ec2-resume.mod` obsahuje jediný vzorek s krátkou tišší částí a navazující hlasitější částí. První kanál na řádku 0 spustí notu s EC2. Na řádku 1 zvýší C40 hlasitost bez nové noty. Při poslechu má po odmlce nastoupit hlasitější část vzorku.
+
+V programu PT2.3D na souborových pozicích $147A8 až $147C0 porovná rutina parametr efektu s krokem. Na shodě provede CLR.B $13(A6) a RTS. Při druhém kroku byl v záznamu jediný zápis kanálu, nulová hlasitost na $DFF0A8. Obsluha nechá ukazatel DMA pokračovat. Na začátku následujícího řádku C40 vrátí hlasitost na 64.
+
+Přiložený mono WAV (44,1 kHz) vznikl ze zápisů editoru v emulaci 68000 a modelu Pauly bez analogových filtrů. Při úvodním spuštění byla dvě čekání DMA aproximována po 19 výstupních snímcích. Mediány absolutní amplitudy v oknech 500–755, 3000–3255 a 5350–5605 jsou v referenci i ModPlayeru 1536, 0 a 6144.

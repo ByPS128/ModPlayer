@@ -51,7 +51,11 @@ public sealed class TrackerTimingTests
             PlayerHarness.RenderFrames(player, count);
             var samples = new short[count];
             player.CopyChannelSamples(0, samples);
-            samples.Should().OnlyContain(value => value == amplitude * 64);
+            var dmaDelay = laxity && tick == 11
+                ? 19
+                : 0;
+            samples.Take(dmaDelay).Should().Equal(Enumerable.Repeat((short) 0, dmaDelay));
+            samples.Skip(dmaDelay).Should().OnlyContain(value => value == amplitude * 64);
         }
     }
 

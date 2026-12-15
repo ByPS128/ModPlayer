@@ -8,12 +8,9 @@ namespace ModPlayer;
 // This file contains the most important parts of the code related to playing mod files.
 public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 {
-    /// <summary>
-    ///     As a sample is being mixed into the buffer it's position pointer is updated. The position pointer
-    ///     is a 32-bit integer that is used to store a fixed-point number. The following constant specifies
-    ///     how many of the bits should be used for the fractional part.
-    /// </summary>
-    private const int FractionalBits = 10;
+    // Poloha vzorku v Q32.32. Zlomková část zůstává zachovaná i při návratu smyčky.
+    internal const int FractionalBits = 32;
+    private const long SampleUnit = 1L << FractionalBits;
 
     private Song song = null!; // Do PrepareToPlay null
     private int masterVolume;
@@ -845,7 +842,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Instrument offset
                 case 0x09:
-                    trackData[track].RestartSample(note.EffectParameters << (FractionalBits + 8));
+                    trackData[track].RestartSample((long) note.EffectParameters << (FractionalBits + 8));
                     break;
 
                 // Volume Slide
@@ -1089,7 +1086,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 : !song.UsesProTrackerReplay || period > 0 || effect != 0xC;
             if (writePeriod && !deferTrigger && trackData[track].Period_tuned > 0)
             {
-                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
             }
         }
 
@@ -1132,7 +1129,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             if (song.Timing == EffectTiming.Laxity && trackData[track].Period_tuned > 0
                 && (effect == 0 && effectParameters == 0 || effect is 0xA or 0xC))
             {
-                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
             }
 
             // Process it
@@ -1166,7 +1163,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             }
                         }
 
-                        trackData[track].FrequencyInHz = Period2Frequency(period);
+                        trackData[track].SetOutputPeriod(period);
                     }
 
                     break;
@@ -1174,13 +1171,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 // Porta up
                 case 0x01:
                     SlidePeriod(track, effectParameters, up: true);
-                    trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                    trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
                     break;
 
                 // Porta down
                 case 0x02:
                     SlidePeriod(track, effectParameters, up: false);
-                    trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                    trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
                     break;
 
                 // Porta to note
@@ -1234,7 +1231,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x0C:
                     if (song.UsesProTrackerReplay && trackData[track].Period_tuned > 0)
                     {
-                        trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                        trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
                     }
 
                     break;
@@ -1275,7 +1272,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             {
                                 trackData[track].Volume = 0;
                                 trackData[track].MixVolume = trackData[track].Volume;
-                                trackData[track].RestartSample();
+                                if (!song.UsesProTrackerReplay)
+                                {
+                                    trackData[track].RestartSample();
+                                }
                             }
 
                             break;
@@ -1285,7 +1285,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                             var triggerTick = (extendedRowTicks ?? speed) - speed + effectParameterY;
                             if ((!song.UsesProTrackerReplay || tick == triggerTick) && trackData[track].Period_tuned > 0)
                             {
-                                trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                                trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
                             }
 
                             if (tick == triggerTick && song.Timing.TriggerDelayedNote(note.Period > 0))
@@ -1342,7 +1342,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         var period = channel.Period_tuned + (phase < 32 ? delta : -delta);
         if (period > 0)
         {
-            channel.FrequencyInHz = Period2Frequency(period);
+            channel.SetOutputPeriod(period);
         }
 
         channel.VibratoPhase = (phase + channel.VibratoSpeed) & 63;
@@ -1390,7 +1390,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
         }
 
-        trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+        trackData[track].SetOutputPeriod(trackData[track].Period_tuned);
         if (song.UsesProTrackerReplay && trackData[track].Period_tuned == trackData[track].Porta)
         {
             trackData[track].Porta = 0;
@@ -1444,6 +1444,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 ClearRing(trackSamples, chunkStartFrame, samplesCount);
             }
 
+            var startDelay = Math.Min(samplesCount, trackData[track].PendingDmaFrames);
+            trackData[track].PendingDmaFrames -= startDelay;
             if (song.Channels[track].IsOn is false)
             {
                 continue;
@@ -1469,21 +1471,15 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 continue;
             }
 
-            // ATTENTION here, Delta tells how many samples I will move in the instrument.                                                            
-            // One output channel sample does not necessarily mean one instrument sample.
-            // The desired output frequency, for example 44100 Hz, and the note's pitch frequency are combined here.
-            // The axiom is that the instruments are sampled at a frequency of 22KHz.
-            // One sample of the instrument can thus be repeated several times, or some
-            // samples of the instrument can be completely omitted.
-            var deltapos = (int) (instrumentPlayingFrequencyInHz * (1 << FractionalBits) / WaveFormat.SampleRate);
+            var deltapos = (long) Math.Round((double) instrumentPlayingFrequencyInHz * SampleUnit / WaveFormat.SampleRate);
             if (deltapos == 0)
             {
                 continue;
             }
 
-            var instrumentLength = instrument.Length << FractionalBits;
-            var instrumentLoopStart = instrument.LoopStart << FractionalBits;
-            var instrumentLoopEnd = (instrument.LoopStart + instrument.LoopLength) << FractionalBits;
+            var instrumentLength = (long) instrument.Length << FractionalBits;
+            var instrumentLoopStart = (long) instrument.LoopStart << FractionalBits;
+            var instrumentLoopEnd = ((long) instrument.LoopStart + instrument.LoopLength) << FractionalBits;
             if (instrumentLoopEnd > instrumentLength)
             {
                 instrumentLoopEnd = instrumentLength;
@@ -1493,16 +1489,16 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             var cycleEnd = instrument.PlayFullSampleBeforeLoop && !trackData[track].InRepeat
                 ? instrumentLength
                 : instrumentLoopEnd;
-            var inInstrumentPosition = trackData[track].InInstrumentPosition;
+            var inInstrumentPosition = trackData[track].SamplePhase;
             var trackVolumeTable = volumeTable[trackData[track].MixVolume];
-            var mixPosition = 0;
+            var mixPosition = startDelay;
 
             var mixed = (track & 3) == 0 || (track & 3) == 3
                 ? leftChannelBuffer
                 : rightChannelBuffer;
 
             // Remaining samples to mix
-            var remainingSamplesToMix = samplesCount;
+            var remainingSamplesToMix = samplesCount - startDelay;
             while (remainingSamplesToMix > 0)
             {
                 // How many samples can we mix before we need to loop?
@@ -1520,7 +1516,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         trackData[track].InRepeat = true;
                     }
 
-                    cycleSamplesToMix = Math.Min(
+                    cycleSamplesToMix = (int) Math.Min(
                         remainingSamplesToMix,
                         (cycleEnd - inInstrumentPosition - 1) / deltapos + 1);
                     if (cycleSamplesToMix < 0)
@@ -1541,8 +1537,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     }
                     else
                     {
-                        cycleSamplesToMix = Math.Min(
-                            samplesCount,
+                        cycleSamplesToMix = (int) Math.Min(
+                            remainingSamplesToMix,
                             (instrumentLength - inInstrumentPosition - 1) / deltapos + 1);
                     }
 
@@ -1552,13 +1548,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 for (var i = 0; i < cycleSamplesToMix; i++)
                 {
                     // Mix this sample in and update our position
-                    var realInstrumentPosition = inInstrumentPosition >> FractionalBits;
+                    var realInstrumentPosition = (int) (inInstrumentPosition >> FractionalBits);
                     int volumeAdjustedSampleValue;
                     if (ResamplingEnabled)
                     {
-                        var sample1 = trackVolumeTable[instrument.Data[inInstrumentPosition >> FractionalBits]];
+                        var sample1 = trackVolumeTable[instrument.Data[realInstrumentPosition]];
                         // Bounds check for the next sample to prevent IndexOutOfRangeException
-                        var nextPosition = (inInstrumentPosition >> FractionalBits) + 1;
+                        var nextPosition = realInstrumentPosition + 1;
                         if (hasLoop && nextPosition == cycleEnd >> FractionalBits)
                         {
                             nextPosition = instrument.LoopStart;
@@ -1567,9 +1563,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         if (nextPosition < instrument.Data.Length)
                         {
                             var sample2 = trackVolumeTable[instrument.Data[nextPosition]];
-                            var frac1 = inInstrumentPosition & ((1 << FractionalBits) - 1);
-                            var frac2 = (1 << FractionalBits) - frac1;
-                            volumeAdjustedSampleValue = (sample1 * frac2 + sample2 * frac1) >> FractionalBits;
+                            var frac1 = inInstrumentPosition & (SampleUnit - 1);
+                            var frac2 = SampleUnit - frac1;
+                            volumeAdjustedSampleValue = (int) ((sample1 * frac2 + sample2 * frac1) >> FractionalBits);
                         }
                         else
                         {
@@ -1594,7 +1590,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // Save current position
-            trackData[track].InInstrumentPosition = inInstrumentPosition;
+            trackData[track].SamplePhase = inInstrumentPosition;
         }
 
         // Aplikace ekvalizéru na smíchané vzorky

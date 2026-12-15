@@ -71,3 +71,9 @@ Při přípravě skladby se vybere časovač podle formátu. Každý skutečně 
 ProTracker nastavuje čítač celočíselným dělením 1773447 / BPM. Přerušení nastane až při podtečení, jeden interval proto trvá o cyklus víc. Laxity používá změřenou posloupnost hodnot z rutiny Kefrens. Podrobný výpočet je česky u obou implementací v ITrackerClock.cs.
 
 Automatické testy porovnávají konec každé ze čtyř skladeb s počtem snímků z emulace při 44,1 kHz. Po zaokrouhlení vychází Intro 10 774 019, checknobankh 11 190 104, Part2 12 665 392 a HiddenPart 2 063 634. U HiddenPart se při skutečném čtení zvuku kontroluje také začátek posledního řádku a fáze po ručním skoku.
+
+## Poloha vzorku v Part2
+
+Kanál 1 na pozici 1, řádku 6. Při 44,1 kHz začíná referenční řádek na výstupním snímku 367494. Původní směšovač nevydal v jeho 5300 snímcích žádný vzorek s absolutní amplitudou nad 32. Po přechodu z 10 na 32 zlomkových bitů a zaokrouhlení přírůstku se první takový vzorek objevil na indexu 5001, reference jej má na 5023.
+
+Poslední spuštění DMA tohoto kanálu před měřeným místem je v referenci na snímku 60090, vypnutí na 60071. V kontrolním průchodu stejnými zápisy jsme posunuli pouze toto zapnutí na 60071; nástup v referenci se posunul z 5023 na 5004. Proto ModPlayer při startu vzorku u Laxity zohledňuje prodlevu rutiny Kefrens odpovídající intervalu $137 hodin CIA. Finální výstup má nástup na 5021. Zbývající dva snímky vyjadřují rozdíl u měřeného prahu amplitudy, nikoli odhad přesnosti pro celou skladbu.

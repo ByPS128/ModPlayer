@@ -217,10 +217,15 @@ public sealed partial class ModPlay
         TurnOnOffAllChannels(true);
 
         // Reset all track data
+        // Rutina Kefrens po vypnutí DMA naprogramuje CIA B na $137 cyklů a teprve
+        // při tomto přerušení povolí čtení nového vzorku. Při 44,1 kHz jde o 19 snímků.
+        var dmaStartDelay = song.Timing == EffectTiming.Laxity
+            ? (int) Math.Round(0x137 * (double) playbackFrequencyInHz / ITrackerClock.CyclesPerSecond)
+            : 0;
         trackData = new TrackData[this.song.NumberOfTracks];
         for (var track = 0; track < this.song.NumberOfTracks; track++)
         {
-            trackData[track] = new TrackData();
+            trackData[track] = new TrackData { DmaStartDelayFrames = dmaStartDelay };
         }
 
         // Get ready to play
@@ -468,11 +473,11 @@ public sealed partial class ModPlay
             var trackData = this.trackData[track];
             channels[track] = new ChannelSnapshot(
                 trackData.InstrumentNumber,
-                trackData.Period_tuned,
+                trackData.OutputPeriod,
                 trackData.MixVolume,
                 song.Channels[track].IsOn,
                 trackData.PatternLoopLabel,
-                trackData.PatternLoopCount);
+                trackData.PatternLoopCount) { BasePeriod = trackData.Period_tuned };
         }
 
         // order a row jsou po zpracování řádku už pozice, kterou přehrávač zahraje jako další (skoky, smyčky

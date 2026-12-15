@@ -13,18 +13,29 @@ public record TrackData
     public int InstrumentNumber { get; set; }
 
     /// <summary>
-    ///     The current playback position in the instrument, stored in fixed-point format
+    ///     Compatibility view of the sample position with 10 fractional bits. The mixer uses SamplePhase.
     /// </summary>
-    public int InInstrumentPosition { get; set; }
+    public int InInstrumentPosition
+    {
+        get => (int) (SamplePhase >> (ModPlay.FractionalBits - 10));
+        set => SamplePhase = (long) value << (ModPlay.FractionalBits - 10);
+    }
+
+    internal long SamplePhase { get; set; }
 
     internal int PlayingInstrumentNumber { get; set; }
 
+    internal int DmaStartDelayFrames { get; init; }
+
+    internal int PendingDmaFrames { get; set; }
+
     internal bool InRepeat { get; set; }
 
-    internal void RestartSample(int position = 0)
+    internal void RestartSample(long position = 0)
     {
         PlayingInstrumentNumber = InstrumentNumber;
-        InInstrumentPosition = position;
+        PendingDmaFrames = DmaStartDelayFrames;
+        SamplePhase = position;
         InRepeat = false;
     }
 
@@ -43,6 +54,14 @@ public record TrackData
     ///     calculated from the period member and an "adjustment" made by various effects.
     /// </summary>
     public float FrequencyInHz { get; set; }
+
+    internal int OutputPeriod { get; private set; }
+
+    internal void SetOutputPeriod(int period)
+    {
+        OutputPeriod = period;
+        FrequencyInHz = ModPlay.Period2Frequency(period);
+    }
 
     /// <summary>
     ///     Volume that this track is to be mixed at
