@@ -88,8 +88,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private int[][] volumeTable = null!;
 
-    internal int NumberOfBands = 0;
-    internal Equalizer? Equalizer;
+    private readonly object equalizerSetupLock = new();
+    private volatile Equalizer? equalizer;
 
     public ModPlay() : this(() => new WaveOutEvent())
     {
@@ -204,30 +204,25 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     public void SetEqualizerGain(int bandIndex, float gain)
     {
-        if (Equalizer is null)
-        {
-            return;
-        }
-
-        Equalizer.SetGain(bandIndex, gain);
+        equalizer?.SetGain(bandIndex, gain);
     }
 
     /// <summary>
     ///     Počet pásem ekvalizéru; 0, dokud ho <see cref="SetEqualizer" /> nezaloží.
     /// </summary>
-    public int EqualizerBandsCount => Equalizer?.BandsCount ?? 0;
+    public int EqualizerBandsCount => equalizer?.BandsCount ?? 0;
 
     /// <summary>
     ///     Zapnutí ekvalizéru. Bez založeného ekvalizéru je vždy vypnutý a zápis se ignoruje.
     /// </summary>
     public bool EqualizerEnabled
     {
-        get => Equalizer?.IsActive ?? false;
+        get => equalizer?.IsActive ?? false;
         set
         {
-            if (Equalizer is not null)
+            if (equalizer is { } current)
             {
-                Equalizer.IsActive = value;
+                current.IsActive = value;
             }
         }
     }
@@ -250,7 +245,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private Equalizer GetEqualizer()
     {
-        return Equalizer ?? throw new InvalidOperationException("The equalizer has not been set up, call SetEqualizer first.");
+        return equalizer ?? throw new InvalidOperationException("The equalizer has not been set up, call SetEqualizer first.");
     }
 
     /// <summary>
@@ -1594,9 +1589,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         // Aplikace ekvalizéru na smíchané vzorky
-        if (Equalizer is not null)
-        {
-            Equalizer.ApplyEqualization(leftChannelBuffer, rightChannelBuffer, samplesCount);
-        }
+        equalizer?.ApplyEqualization(leftChannelBuffer, rightChannelBuffer, samplesCount);
     }
 }

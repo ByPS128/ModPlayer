@@ -125,7 +125,8 @@ public interface IModPlayer
     bool CopyChannelSamples(int trackNumber, Span<short> destination);
 
     /// <summary>
-    ///     Založí ekvalizér se zadaným počtem pásem (0 ho zruší).
+    ///     Po přípravě skladby založí nový ekvalizér se zadaným počtem pásem. Nula ho zruší i během přehrávání.
+    ///     Zisky a zapnutí se přenášejí mezi skladbami, filtry se při přípravě skladby nastaví pro její výstup.
     /// </summary>
     void SetEqualizer(int numberOfBands);
 
@@ -140,7 +141,8 @@ public interface IModPlayer
     bool EqualizerEnabled { get; set; }
 
     /// <summary>
-    ///     Nastaví zisk pásma ekvalizéru v dB.
+    ///     Nastaví zisk pásma v dB. Hodnota musí být konečné číslo. Pásmo se středem na polovině vzorkovací
+    ///     frekvence nebo nad ní si zisk uchová pro výstup, na kterém jej lze přehrát.
     /// </summary>
     void SetEqualizerGain(int bandIndex, float gain);
 

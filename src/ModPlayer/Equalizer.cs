@@ -2,19 +2,36 @@
 
 public class Equalizer
 {
-    private readonly int sampleRate;
+    // Oba kanály mají samostatnou historii. Zvukové vlákno převezme sadu dvojic na začátku bloku.
+    private sealed record FilterPair(BiQuadFilter Left, BiQuadFilter Right);
 
-    // Pásmo na 0 dB nepotřebuje filtr. Každý kanál aktivního pásma má vlastní historii vzorků.
-    private sealed record Band(float Gain, BiQuadFilter Left, BiQuadFilter Right);
-
-    private readonly Band?[] bands;
-    private volatile Band[] activeBands = [];
-    private volatile bool isActive = true;
+    private int sampleRate;
+    private readonly (float Gain, FilterPair? Filters)[] bands;
+    private volatile FilterPair[] activeFilters = [];
+    private bool isActive = true;
 
     public bool IsActive
     {
-        get => isActive;
-        set => isActive = value;
+        get
+        {
+            lock (bands)
+            {
+                return isActive;
+            }
+        }
+        set
+        {
+            lock (bands)
+            {
+                if (isActive == value)
+                {
+                    return;
+                }
+
+                isActive = value;
+                RebuildFilters();
+            }
+        }
     }
 
     /// <summary>
@@ -24,26 +41,29 @@ public class Equalizer
 
     public Equalizer(int sampleRate, int numberOfBands)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
         this.sampleRate = sampleRate;
-        bands = new Band?[numberOfBands];
+        bands = new (float, FilterPair?)[numberOfBands];
     }
 
     // Nastavení zisku pro pásmo
     public void SetGain(int bandIndex, float gain)
     {
         var frequency = GetBandFrequency(bandIndex);
-        var band = gain == 0f
-            ? null
-            : new Band(
-                gain,
-                BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain),
-                BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain));
+        if (!float.IsFinite(gain))
+        {
+            throw new ArgumentOutOfRangeException(nameof(gain), "The band gain must be finite.");
+        }
 
-        // Vlákno zvuku převezme celou sadu až na začátku bloku. Filtry ostatních pásem si zachovají historii.
         lock (bands)
         {
-            bands[bandIndex] = band;
-            activeBands = bands.OfType<Band>().ToArray();
+            if (bands[bandIndex].Gain == gain)
+            {
+                return;
+            }
+
+            bands[bandIndex] = (gain, CreateFilters(frequency, gain));
+            PublishFilters();
         }
     }
 
@@ -59,7 +79,7 @@ public class Equalizer
 
         lock (bands)
         {
-            return bands[bandIndex]?.Gain ?? 0f;
+            return bands[bandIndex].Gain;
         }
     }
 
@@ -76,13 +96,51 @@ public class Equalizer
         return GetFrequencyForBand(bandIndex, bands.Length);
     }
 
+    // Nastavení pásem platí i pro další skladbu, historie vzorků vždy začíná znovu.
+    internal void PrepareForSong(int newSampleRate)
+    {
+        lock (bands)
+        {
+            sampleRate = newSampleRate;
+            RebuildFilters();
+        }
+    }
+
+    private void RebuildFilters()
+    {
+        for (var i = 0; i < bands.Length; i++)
+        {
+            bands[i].Filters = CreateFilters(GetBandFrequency(i), bands[i].Gain);
+        }
+
+        PublishFilters();
+    }
+
+    private FilterPair? CreateFilters(float frequency, float gain)
+    {
+        // Nad mezí výstupu zisk zůstane uložený pro příští skladbu s vyšší vzorkovací frekvencí.
+        if (!isActive || gain == 0f || frequency >= sampleRate / 2.0)
+        {
+            return null;
+        }
+
+        return new FilterPair(
+            BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain),
+            BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain));
+    }
+
+    private void PublishFilters()
+    {
+        activeFilters = bands.Select(band => band.Filters).OfType<FilterPair>().ToArray();
+    }
+
     /// <summary>
     ///     Upraví vzorky obou kanálů podle zisků pásem. Při všech pásmech na 0 dB zůstanou vzorky beze změny.
     /// </summary>
     public void ApplyEqualization(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount)
     {
-        var filters = activeBands;
-        if (IsActive is false || filters.Length == 0)
+        var filters = activeFilters;
+        if (filters.Length == 0)
         {
             return;
         }

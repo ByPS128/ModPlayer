@@ -31,6 +31,15 @@ public sealed class Program
     //private static string modFileNameToPlay = "Mods\\TestFiles\\FastTracker\\pitzdahero-6ch).ft";
     //private static string modFileNameToPlay = "Mods\\TestFiles\\LaxityTracker2\\HiddenPart.unic";
 
+    private static readonly BandControl[] BandControls =
+    [
+        new(ConsoleKey.Q, ConsoleKey.A, ConsoleKey.Y),
+        new(ConsoleKey.W, ConsoleKey.S, ConsoleKey.X),
+        new(ConsoleKey.E, ConsoleKey.D, ConsoleKey.C),
+        new(ConsoleKey.R, ConsoleKey.F, ConsoleKey.V),
+        new(ConsoleKey.T, ConsoleKey.G, ConsoleKey.B)
+    ];
+
     public static async Task Main(string[] args)
     {
         Console.WriteLine("\n\n\nMod Player\n");
@@ -73,7 +82,7 @@ public sealed class Program
         var song = SongLoader.LoadFromFile(modFileNameToPlay);
         song.DescribeSong((item, value) => Console.WriteLine($"{item}: {value}"));
 
-        var numberOfBands = 5;
+        var numberOfBands = BandControls.Length;
         var modPlayer = new ModPlay();
         modPlayer.PrepareToPlay(song, 44100, 16, ChannelsVariation.StereoPan, 32);
         //modPlayer.PrepareToPlay(song, 22050, 8, ChannelsVariation.StereoPan, 32);
@@ -95,15 +104,6 @@ public sealed class Program
         // // This also makes it possible to play the generated audio.
         // while (!cancellationToken.IsCancellationRequested) Thread.Sleep(100); // A short pause to make the loop cycle more CPU friendly
 
-        // Inicializace BandControls dynamicky podle počtu pásem
-        var bandControls = InitializeBandControls(numberOfBands);
-
-        // Dynamická inicializace pole pro zisky
-        var gains = new float[numberOfBands]; // Dynamicky podle počtu pásem
-        const float gainStep = 1.0f; // Kolik přidávat/ubírat na zisku při každém stisknutí
-        const float minGain = -24.0f; // Minimální hodnota zisku
-        const float maxGain = 24.0f; // Maximální hodnota zisku
-
         // A loop that runs until Ctrl+C is caught
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -124,40 +124,9 @@ public sealed class Program
                     continue;
                 }
 
-                // Iterace přes pásma a kontrola kláves
-                var gainChanged = false;
-                for (var i = 0; i < bandControls.Length; i++)
+                if (AdjustEqualizerGain(modPlayer, key))
                 {
-                    var control = bandControls[i];
-                    if (key == control.UpKey || key == control.DownKey || key == control.ResetKey)
-                    {
-                        if (key == control.UpKey)
-                        {
-                            gains[i] = Math.Min(maxGain, gains[i] + gainStep);
-                            gainChanged = true;
-                        }
-                        else if (key == control.DownKey)
-                        {
-                            gains[i] = Math.Max(minGain, gains[i] - gainStep);
-                            gainChanged = true;
-                        }
-                        else if (key == control.ResetKey)
-                        {
-                            gains[i] = 0.0f; // Reset zisku
-                            gainChanged = true;
-                        }
-                    }
-                }
-
-                // Pokud se změnil zisk, použijeme nový zisk pro dané pásmo
-                if (gainChanged)
-                {
-                    for (var i = 0; i < gains.Length; i++)
-                    {
-                        modPlayer.SetEqualizerGain(i, gains[i]);
-                    }
-
-                    // Zobrazíme aktuální hodnoty zisků
+                    var gains = Enumerable.Range(0, numberOfBands).Select(modPlayer.GetEqualizerGain);
                     Console.WriteLine($"Gains: [{string.Join(", ", gains)}]");
                 }
             }
@@ -171,20 +140,32 @@ public sealed class Program
         return Task.CompletedTask;
     }
 
-    private static BandControl[] InitializeBandControls(int numberOfBands)
+    internal static bool AdjustEqualizerGain(IModPlayer player, ConsoleKey key)
     {
-        var upKeys = new ConsoleKey[] { ConsoleKey.Q, ConsoleKey.W, ConsoleKey.E, ConsoleKey.R, ConsoleKey.T };
-        var downKeys = new ConsoleKey[] { ConsoleKey.A, ConsoleKey.S, ConsoleKey.D, ConsoleKey.F, ConsoleKey.G };
-        var resetKeys = new ConsoleKey[] { ConsoleKey.Y, ConsoleKey.X, ConsoleKey.C, ConsoleKey.V, ConsoleKey.B };
-
-        var bandControls = new BandControl[numberOfBands];
-
-        for (var i = 0; i < numberOfBands; i++)
+        for (var i = 0; i < BandControls.Length; i++)
         {
-            bandControls[i] = new BandControl(upKeys[i], downKeys[i], resetKeys[i]);
+            var control = BandControls[i];
+            if (key == control.UpKey)
+            {
+                player.SetEqualizerGain(i, Math.Min(24f, player.GetEqualizerGain(i) + 1f));
+            }
+            else if (key == control.DownKey)
+            {
+                player.SetEqualizerGain(i, Math.Max(-24f, player.GetEqualizerGain(i) - 1f));
+            }
+            else if (key == control.ResetKey)
+            {
+                player.SetEqualizerGain(i, 0f);
+            }
+            else
+            {
+                continue;
+            }
+
+            return true;
         }
 
-        return bandControls;
+        return false;
     }
 
     private static bool DetermineIfParameterPresent(string[]? args, string parameterName)
