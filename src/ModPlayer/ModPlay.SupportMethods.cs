@@ -202,37 +202,18 @@ public sealed partial class ModPlay
         int volumeLevel)
     {
         this.song = song;
-        this.channelsKind = channelsKind;
-        var numberOfChannels = channelsKind == ChannelsVariation.Mono
-            ? 1
-            : 2;
-
-        // Set up the kind of waveform data we want
-        var waveFormat = WaveFormat.CreateCustomFormat(
-            WaveFormatEncoding.Pcm,
-            playbackFrequencyInHz,
-            numberOfChannels,
-            numberOfChannels * playbackFrequencyInHz * bitsPerSample / 8,
-            numberOfChannels * bitsPerSample / 8,
-            bitsPerSample);
-
+        SetMixMode(channelsKind, playbackFrequencyInHz);
         lock (equalizerSetupLock)
         {
-            WaveFormat = waveFormat;
+            WaveFormat = CreateOutputFormat(playbackFrequencyInHz, bitsPerSample, channelsKind);
             equalizer?.PrepareForSong(playbackFrequencyInHz);
         }
-
-        surroundSoundDelay = playbackFrequencyInHz / 44;
 
         SetMasterVolume(volumeLevel);
         TurnOnOffAllChannels(true);
 
         // Reset all track data
-        // Rutina Kefrens po vypnutí DMA naprogramuje CIA B na $137 cyklů a teprve
-        // při tomto přerušení povolí čtení nového vzorku. Při 44,1 kHz jde o 19 snímků.
-        var dmaStartDelay = song.Timing == EffectTiming.Laxity
-            ? (int) Math.Round(0x137 * (double) playbackFrequencyInHz / ITrackerClock.CyclesPerSecond)
-            : 0;
+        var dmaStartDelay = DmaStartDelay(playbackFrequencyInHz);
         trackData = new TrackData[this.song.NumberOfTracks];
         for (var track = 0; track < this.song.NumberOfTracks; track++)
         {
@@ -280,18 +261,6 @@ public sealed partial class ModPlay
         if (analysisOnly is false)
         {
             AnalyzeSong();
-        }
-
-        // If we're playying in surround then clear the delay buffers
-        if (this.channelsKind == ChannelsVariation.Surround)
-        {
-            bufferOfLeftChannel = new int[surroundSoundDelay];
-            bufferOfRightChannel = new int[surroundSoundDelay];
-            for (var i = 0; i < surroundSoundDelay; i++)
-            {
-                bufferOfLeftChannel[i] = 0;
-                bufferOfRightChannel[i] = 0;
-            }
         }
     }
 
@@ -449,15 +418,19 @@ public sealed partial class ModPlay
     /// </summary>
     private long GetPlayedFrame()
     {
-        var renderedFrames = Volatile.Read(ref outputFrames);
-        if (wavePlayer is not IWavePosition position)
+        // Zařízení, jeho počátek a pozice musí patřit témuž výstupu i při souběžné výměně formátu.
+        lock (outputLock)
         {
-            return renderedFrames;
-        }
+            var renderedFrames = Volatile.Read(ref outputFrames);
+            if (wavePlayer is not IWavePosition position)
+            {
+                return renderedFrames;
+            }
 
-        var blockAlign = position.OutputWaveFormat?.BlockAlign ?? WaveFormat.BlockAlign;
-        var playedFrames = framesAtPlayStart + position.GetPosition() / blockAlign;
-        return Math.Min(playedFrames, renderedFrames);
+            var blockAlign = position.OutputWaveFormat?.BlockAlign ?? WaveFormat.BlockAlign;
+            var playedFrames = framesAtPlayStart + position.GetPosition() / blockAlign;
+            return Math.Min(playedFrames, renderedFrames);
+        }
     }
 
     /// <summary>

@@ -11,6 +11,11 @@ public interface IModPlayer
 
     void Play();
 
+    /// <summary>
+    ///     Změní frekvenci a režim výstupu od aktuální pozice mixéru. Zachová pauzu, stav kanálů a nastavení efektů.
+    /// </summary>
+    void ChangeOutput(int sampleRate, ChannelsVariation mode);
+
     void Stop();
 
     /// <summary>
@@ -92,7 +97,7 @@ public interface IModPlayer
     int StereoPan { get; }
 
     /// <summary>
-    ///     Způsob skládání kanálů do výstupu, jak ho nastavil <see cref="PrepareToPlay" />.
+    ///     Aktuální způsob skládání kanálů do výstupu.
     /// </summary>
     ChannelsVariation ChannelsKind { get; }
 

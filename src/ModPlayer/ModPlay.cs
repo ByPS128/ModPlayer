@@ -15,8 +15,8 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private Song song = null!; // Do PrepareToPlay null
     private int masterVolume;
     private int beatsPerMinute; // Beats-per-minute...controls length of each tick
-    private int[] bufferOfLeftChannel; // Used to delay the left tracks when they're played to the right channel
-    private int[] bufferOfRightChannel; // Used to delay the right tracks when they're played to the left channel
+    private int[] bufferOfLeftChannel = [];
+    private int[] bufferOfRightChannel = [];
     private ChannelsVariation channelsKind;
     private RowData currentRow; // Pointer to the current row being played
     private int order; // Current order being played
@@ -28,12 +28,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private bool isCurrentlyPlaying;
     private bool isPaused;
 
-    /// <summary>
-    ///     Surround sound is accomplished in part by mixing each channel into the other channel with a small
-    ///     delay. The DELAY constant determines how many samples long that delay should be. I keep this
-    ///     delay value fixed at about 23ms. Play around with it to get different effects.
-    /// </summary>
-    private int surroundSoundDelay;
+    private int surroundDelayIndex;
 
     private int tick; // Current tick number (there are "speed" ticks between each row)
     private int tickSamplesLeft; // Number of samples left to mix for the current tick
@@ -146,24 +141,20 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        // If our device is already open then close it
-        Stop();
-
-        // Nový výstup hlásí přehranou pozici od nuly; odpovídá místu, kam mixer došel teď.
-        framesAtPlayStart = Volatile.Read(ref outputFrames);
-
-        // Výstup se uloží, jinak by ho Stop nenašel a přehrávání by nešlo zastavit.
-        wavePlayer = wavePlayerFactory();
-        wavePlayer.Init(this);
-        wavePlayer.Play();
-        isCurrentlyPlaying = true;
+        OpenOutput(WaveFormat, channelsKind);
     }
 
     public void Stop()
     {
-        wavePlayer?.Stop();
-        wavePlayer?.Dispose();
-        wavePlayer = null;
+        var previous = wavePlayer;
+        lock (outputLock)
+        {
+            deviceInput = null;
+            wavePlayer = null;
+        }
+
+        previous?.Stop();
+        previous?.Dispose();
         isCurrentlyPlaying = false;
         isPaused = false;
     }
@@ -257,8 +248,14 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     /// <returns>We return the number of bytes written</returns>
     public int Read(byte[] buffer, int offset, int count)
     {
-        // Calculate the number of samples per tick
-        var outputBufferSize = count - offset;
+        lock (outputLock)
+        {
+            return Mix(buffer, offset, count);
+        }
+    }
+
+    private int Mix(byte[] buffer, int offset, int outputBufferSize)
+    {
         // We will mix as many samples as will fit in the buffer (bytes per sample, 8-bit audio uses 1 byte, 16-bit 2 bytes)
         var bufferBytesPerPosition = (WaveFormat.BitsPerSample == 8 ? 1 : 2) * WaveFormat.Channels;
         var samplesCount = outputBufferSize / bufferBytesPerPosition;
@@ -340,7 +337,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         var mixedOutputBuffer = rentedMixedOutputArray.AsSpan(0, currentPositionInOutputBuffer * WaveFormat.Channels); // This is how I make sure I'm working with a correctly sized rented array.
         try
         {
-            int i, j, k, l, thissample;
+            int i, j, thissample;
             switch (channelsKind)
             {
                 case ChannelsVariation.Mono:
@@ -379,54 +376,19 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 }
                 case ChannelsVariation.Surround:
                 {
-                    for (i = 0, j = 0; i < surroundSoundDelay; i++, j += 2)
+                    // Protější kanál se přimíchá až po zpoždění. Pozice v kruhu přežívá hranici bloku.
+                    for (i = 0, j = 0; i < currentPositionInOutputBuffer; i++, j += 2)
                     {
-                        thissample = ((left[i] + bufferOfRightChannel[i]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                        thissample = ((right[i] + bufferOfLeftChannel[i]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                    }
-
-                    for (k = 0; i < currentPositionInOutputBuffer - surroundSoundDelay; i++, j += 2, k++)
-                    {
-                        thissample = ((left[i] + right[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                        thissample = ((right[i] + left[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                    }
-
-                    for (l = 0; i < currentPositionInOutputBuffer; i++, j += 2, k++, l++)
-                    {
-                        thissample = ((left[i] + right[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                        bufferOfRightChannel[l] = right[i];
-                        thissample = ((right[i] + left[k]) >> sampleShift) + bias;
-                        mixedOutputBuffer[j + 1] = thissample < lowClip
-                            ? lowClip
-                            : thissample > hiClip
-                                ? hiClip
-                                : thissample;
-                        bufferOfLeftChannel[l] = left[i];
+                        var delayedLeft = bufferOfLeftChannel[surroundDelayIndex];
+                        var delayedRight = bufferOfRightChannel[surroundDelayIndex];
+                        mixedOutputBuffer[j] = Clip(left[i] + delayedRight, lowClip, hiClip);
+                        mixedOutputBuffer[j + 1] = Clip(right[i] + delayedLeft, lowClip, hiClip);
+                        bufferOfRightChannel[surroundDelayIndex] = right[i];
+                        bufferOfLeftChannel[surroundDelayIndex] = left[i];
+                        if (++surroundDelayIndex == bufferOfLeftChannel.Length)
+                        {
+                            surroundDelayIndex = 0;
+                        }
                     }
 
                     break;

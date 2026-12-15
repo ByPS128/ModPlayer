@@ -28,7 +28,7 @@ internal sealed record SongInfo(
             var analyzer = new ModPlay();
             analyzer.PrepareToPlay(
                 song,
-                PlaybackSession.SampleRate,
+                PlaybackSession.DefaultSampleRate,
                 PlaybackSession.BitsPerSample,
                 ChannelsVariation.Stereo,
                 SongConstants.VolumeMax);
