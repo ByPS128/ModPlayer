@@ -204,6 +204,56 @@ public sealed class PlaybackSessionTests
         player.DidNotReceive().SetStereoPan(-10);
     }
 
+    // Ovládání projde všemi režimy, oběma frekvencemi a přenese zvolený výstup na další skladbu.
+    [Fact]
+    public void OutputKeys_CycleModesAndRatesAndCarrySelectionToNextSong()
+    {
+        session.Play(Playlist, 0);
+        session.ToggleSampleRate();
+        foreach (var mode in new[] { ChannelsVariation.Surround, ChannelsVariation.Mono, ChannelsVariation.Stereo, ChannelsVariation.StereoPan })
+        {
+            session.CycleOutputMode();
+            session.OutputMode.Should().Be(mode);
+            player.Received().ChangeOutput(22050, mode);
+        }
+
+        session.CycleOutputMode();
+        session.NextSong();
+        player.Received(1).PrepareToPlay(songs["b.mod"], 22050, 16, ChannelsVariation.Surround, 32);
+        session.ToggleSampleRate();
+        player.Received(1).ChangeOutput(44100, ChannelsVariation.Surround);
+    }
+
+    // Odmítnutá změna má zobrazit chybu a příští skladba se musí otevřít s posledním funkčním nastavením.
+    [Fact]
+    public void OutputKeys_DeviceError_ReportsFailureAndKeepsSettings()
+    {
+        session.Play(Playlist, 0);
+        player.When(p => p.ChangeOutput(22050, ChannelsVariation.StereoPan))
+            .Do(_ => throw new InvalidOperationException("Device unavailable"));
+
+        session.ToggleSampleRate();
+
+        session.StatusMessage.Should().Contain("Device unavailable");
+        session.SampleRate.Should().Be(44100);
+        session.NextSong();
+        player.Received(1).PrepareToPlay(songs["b.mod"], 44100, 16, ChannelsVariation.StereoPan, 32);
+    }
+
+    // Změna šířky má účinek jen v nastavitelném stereu a jiný režim si dřívější šířku nesmí přepsat.
+    [Fact]
+    public void ChangeStereoPan_OtherMode_PreservesSelectedSeparation()
+    {
+        session.Play(Playlist, 0);
+        session.ChangeStereoPan(10);
+        session.CycleOutputMode();
+        session.ChangeStereoPan(10);
+        session.NextSong();
+
+        player.DidNotReceive().SetStereoPan(70);
+        player.Received(2).SetStereoPan(60);
+    }
+
     // Opakování skladby a převzorkování se přepínají na přehrávači. Chrání klávesy R a I.
     [Fact]
     public void ToggleRepeatAndResampling_FlipPlayerSettings()

@@ -9,7 +9,8 @@ namespace ModPlayer.Tui.Logic;
 /// </summary>
 internal sealed class PlaybackSession
 {
-    public const int SampleRate = 44100;
+    public const int DefaultSampleRate = 44100;
+    private const int LowSampleRate = 22050;
     public const int BitsPerSample = 16;
     public const int DefaultMasterVolume = 32;
     public const int DefaultStereoPan = 50;
@@ -32,6 +33,10 @@ internal sealed class PlaybackSession
     }
 
     public IModPlayer Player => player;
+
+    public int SampleRate { get; private set; } = DefaultSampleRate;
+
+    public ChannelsVariation OutputMode { get; private set; } = ChannelsVariation.StereoPan;
 
     /// <summary>
     ///     Skladby, mezi kterými se přepíná (N, P) a pokračuje po konci skladby.
@@ -162,6 +167,11 @@ internal sealed class PlaybackSession
 
     public void ChangeStereoPan(int delta)
     {
+        if (OutputMode != ChannelsVariation.StereoPan)
+        {
+            return;
+        }
+
         stereoPan = Math.Clamp(stereoPan + delta, 0, 100);
         if (CurrentSong is not null)
         {
@@ -172,6 +182,44 @@ internal sealed class PlaybackSession
     public void ToggleResampling()
     {
         player.ResamplingEnabled = player.ResamplingEnabled is false;
+    }
+
+    public void CycleOutputMode()
+    {
+        var next = OutputMode switch
+        {
+            ChannelsVariation.Mono => ChannelsVariation.Stereo,
+            ChannelsVariation.Stereo => ChannelsVariation.StereoPan,
+            ChannelsVariation.StereoPan => ChannelsVariation.Surround,
+            ChannelsVariation.Surround => ChannelsVariation.Mono,
+            _ => throw new InvalidOperationException("Unknown output mode.")
+        };
+        ChangeOutput(SampleRate, next);
+    }
+
+    public void ToggleSampleRate()
+    {
+        ChangeOutput(SampleRate == DefaultSampleRate ? LowSampleRate : DefaultSampleRate, OutputMode);
+    }
+
+    private void ChangeOutput(int rate, ChannelsVariation mode)
+    {
+        if (CurrentSong is not null)
+        {
+            try
+            {
+                player.ChangeOutput(rate, mode);
+            }
+            catch (Exception exception)
+            {
+                StatusMessage = $"Cannot change audio output: {exception.Message}";
+                return;
+            }
+        }
+
+        SampleRate = rate;
+        OutputMode = mode;
+        StatusMessage = null;
     }
 
     public void ToggleRepeat()
@@ -266,7 +314,7 @@ internal sealed class PlaybackSession
         Export = song.SourceFormat == SongLoaders.UnicLoader.FormatName
             ? new ProTrackerExport(song)
             : null;
-        player.PrepareToPlay(song, SampleRate, BitsPerSample, ChannelsVariation.StereoPan, masterVolume);
+        player.PrepareToPlay(song, SampleRate, BitsPerSample, OutputMode, masterVolume);
         player.SetStereoPan(stereoPan);
         if (player.EqualizerBandsCount == 0)
         {

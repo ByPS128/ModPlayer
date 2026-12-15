@@ -26,7 +26,7 @@ internal sealed class PlayerView : View
     private const string MeterBlocks = " ▏▎▍▌▋▊▉█";
 
     private const string HelpText =
-        " Space pause  ←→ order  ↑↓ volume  ,. pan  1-9 0 channels  PgUp/Dn page  R repeat  I resampling  E EQ  S patterns  N P song  Esc list  Ctrl+Q quit";
+        " Space pause  ←→ order  ↑↓ volume  1-9 0 channels  PgUp/Dn page  R repeat  I interpolation  E EQ  S patterns  N P song  Esc list  Ctrl+Q quit";
 
     private const string EqualizerHelpText = " ↑↓ band  ←→ gain  0 reset  Enter on/off  E or Esc close";
 
@@ -170,6 +170,12 @@ internal sealed class PlayerView : View
                 case 'r':
                     session.ToggleRepeat();
                     break;
+                case 'm':
+                    session.CycleOutputMode();
+                    break;
+                case 'f':
+                    session.ToggleSampleRate();
+                    break;
                 case 'i':
                     session.ToggleResampling();
                     break;
@@ -273,22 +279,34 @@ internal sealed class PlayerView : View
         var filled = (int) Math.Round(progress * barWidth);
         Put(1, 2, new string('█', filled) + new string('·', barWidth - filled), Palette.Progress);
 
-        // Hlasitost a pan s rozsahem: dílek ukazatele je jeden krok klávesy (hlasitost 4, pan 10).
         var settings = $" Volume [{DisplayText.LevelBar(player.MasterVolume, SongConstants.VolumeMax, 16)}] {player.MasterVolume}/{SongConstants.VolumeMax}   " +
-                       $"Pan [{DisplayText.LevelBar(player.StereoPan, 100, 10)}] {player.StereoPan}/100   " +
-                       $"Resampling {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}   " +
+                       $"[I] Interpolation {OnOff(player.ResamplingEnabled)}   Repeat {OnOff(player.RepeatSong)}   Equalizer {OnOff(player.EqualizerEnabled)}   " +
                        $"Patterns {(patternMode == PatternViewMode.Sticky ? "sticky" : "classic")}";
-        Put(0, 3, settings, Palette.Label);
-        var x = settings.Length + 3;
+        if (session.StatusMessage is { } message)
+        {
+            Put(0, 3, $" {message}", Palette.Warning);
+        }
+        else
+        {
+            Put(0, 3, settings, Palette.Label);
+        }
+
+        var mode = session.OutputMode == ChannelsVariation.StereoPan
+            ? "Stereo pan"
+            : session.OutputMode.ToString();
+        var output = $" [M] {mode}   [F] {session.SampleRate} Hz";
+        Put(0, 4, output, Palette.Value);
+        var x = output.Length + 3;
         if (player.IsPaused)
         {
-            Put(x, 3, "PAUSED", Palette.Warning);
+            Put(x, 4, "PAUSED", Palette.Warning);
             x += 9;
         }
 
-        if (session.StatusMessage is { } message)
+        if (session.OutputMode == ChannelsVariation.StereoPan)
         {
-            Put(x, 3, message, Palette.Warning);
+            var pan = DisplayText.LevelBar(player.StereoPan, 100, 10);
+            Put(x, 4, $"[,] [.] Pan [{pan}] {player.StereoPan}/100", Palette.Label);
         }
     }
 
@@ -312,7 +330,7 @@ internal sealed class PlayerView : View
                 : label + " off";
             Put(x, y, DisplayText.Fit(label, PatternCellFormatter.CellWidth), isOn ? Palette.Value : Palette.Dim);
 
-            var meter = samples.AsSpan(0, MeterSamples);
+            var meter = samples.AsSpan(0, MeterSamples * session.SampleRate / PlaybackSession.DefaultSampleRate);
             player.CopyChannelSamples(track, meter);
             var level = ChannelScope.PeakLevel(meter, fullScale);
             Put(
@@ -321,7 +339,7 @@ internal sealed class PlayerView : View
                 MeterBar(level, PatternCellFormatter.CellWidth),
                 level < 0.6 ? Palette.MeterLow : level < 0.85 ? Palette.MeterMid : Palette.MeterHigh);
 
-            var scope = samples.AsSpan(0, ScopeSamples);
+            var scope = samples.AsSpan(0, ScopeSamples * session.SampleRate / PlaybackSession.DefaultSampleRate);
             player.CopyChannelSamples(track, scope);
             var lines = ChannelScope.Render(scope, PatternCellFormatter.CellWidth, ScopeHeight, fullScale);
             for (var line = 0; line < lines.Length; line++)

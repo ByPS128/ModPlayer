@@ -41,13 +41,18 @@ dotnet run --project src/ModPlayer.Tui -- path\to\song.mod
 | Space | pause and resume |
 | ← → | previous and next order |
 | ↑ ↓ | volume (0 to 64) |
-| , . | stereo separation (0 mono, 100 full Amiga stereo) |
+| M | cycle the output mix through mono, stereo, stereo pan (default), and surround |
+| F | switch the output sample rate between 44,100 Hz (default) and 22,050 Hz |
+| , . | adjust separation in stereo pan mode (0 mono, 100 full Amiga stereo) |
 | 1 to 9, 0 | turn a channel off and on, all channels on (Czech keyboard: + ě š č ř ž ý á í, é) |
 | PgUp PgDn | scroll the channels when they do not fit |
-| R, I, E | repeat the song, resampling, equalizer |
+| R, I, E | repeat the song, linear sample interpolation, equalizer |
 | S | pattern view: sticky (default; above are the rows that really played, below what will play including jumps and loops, row 00 and jump targets in red) or classic (the current pattern only) |
 | N, P | next and previous song in the folder |
 | Esc or Tab, Ctrl+Q | back to the browser, quit |
+
+M and F work during playback and pause. Both settings carry over to the next song. I smooths the steps between
+instrument samples and can soften high frequencies. F controls the sample rate sent to the sound device.
 
 Without repeat the player moves on to the next song when the song ends. The song duration is one pass through the
 song: songs that loop end where they jump back to a position they have already played.

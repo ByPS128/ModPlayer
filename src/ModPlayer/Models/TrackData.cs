@@ -25,7 +25,7 @@ public record TrackData
 
     internal int PlayingInstrumentNumber { get; set; }
 
-    internal int DmaStartDelayFrames { get; init; }
+    internal int DmaStartDelayFrames { get; set; }
 
     internal int PendingDmaFrames { get; set; }
 
