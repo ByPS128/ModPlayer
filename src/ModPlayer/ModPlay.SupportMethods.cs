@@ -36,6 +36,9 @@ public sealed partial class ModPlay
             if (timeline is not null && double.IsNaN(timeline[position]) is false)
             {
                 songTime = timeline[position];
+                clockTick = timelineClockTicks![position];
+                var elapsedCycles = (long) Math.Round(songTime * ITrackerClock.CyclesPerSecond);
+                sampleRemainder = elapsedCycles % ITrackerClock.CyclesPerSecond * WaveFormat.SampleRate % ITrackerClock.CyclesPerSecond;
             }
 
             // Speed a tempo, se kterými cílový order začíná při normálním přehrávání; jinak by se hrálo tempem místa,
@@ -113,6 +116,7 @@ public sealed partial class ModPlay
                 analyzer.ProcessTick(0);
             }
 
+            timelineClockTicks = analyzer.firstVisitClockTicks;
             timeline = analyzer.firstVisitTimes;
             timelineSpeeds = analyzer.firstVisitSpeeds;
             timelineTempos = analyzer.firstVisitTempos;
@@ -223,7 +227,11 @@ public sealed partial class ModPlay
         speed = DefaultSpeed;
         beatsPerMinute = DefaultTempo;
         tickSamplesLeft = 0;
-        tickSamplesFraction = 0;
+        clock = song.Timing == EffectTiming.Laxity
+            ? new LaxityClock()
+            : new ProTrackerClock();
+        clockTick = 0;
+        sampleRemainder = 0;
         order = 0;
         row = 0;
         currentRow = this.song.Patterns[this.song.Orders[order]].Row[row];
@@ -246,6 +254,7 @@ public sealed partial class ModPlay
         hasPlayedRow = false;
         firstVisitTimes = new double[this.song.Length * this.song.RowsPerPattern];
         Array.Fill(firstVisitTimes, double.NaN);
+        firstVisitClockTicks = new long[firstVisitTimes.Length];
         firstVisitSpeeds = new int[firstVisitTimes.Length];
         firstVisitTempos = new int[firstVisitTimes.Length];
         channelSamples = channelSamplesEnabled
@@ -496,27 +505,6 @@ public sealed partial class ModPlay
     private static TimeSpan ToTimeSpan(double seconds)
     {
         return TimeSpan.FromTicks((long) Math.Round(seconds * TimeSpan.TicksPerSecond));
-    }
-
-    /// <summary>
-    ///     Délka dalšího ticku v sekundách: 2,5 / BPM (časování ProTrackeru přes časovač CIA).
-    /// </summary>
-    private double TickSeconds()
-    {
-        return 2.5 / beatsPerMinute;
-    }
-
-    /// <summary>
-    ///     Počet vzorků dalšího ticku. Tick trvá 2,5 / BPM sekundy (časování ProTrackeru přes časovač CIA), při BPM 125
-    ///     a 44 100 Hz přesně 882 vzorků. Obecně to celé číslo není, zlomek se proto přenáší do dalšího ticku, aby
-    ///     skladba tempem neujížděla.
-    /// </summary>
-    private int NextTickSamples()
-    {
-        tickSamplesFraction += WaveFormat.SampleRate * 5.0 / (beatsPerMinute * 2);
-        var samples = (int) tickSamplesFraction;
-        tickSamplesFraction -= samples;
-        return samples;
     }
 
     private int Clip(int value, int lowClip, int hiClip)

@@ -1,4 +1,4 @@
-﻿namespace ModPlayer.Models;
+namespace ModPlayer.Models;
 
 /// <summary>
 ///     TrackData is used to store ongoing information about a particular track.
@@ -17,10 +17,13 @@ public record TrackData
     /// </summary>
     public int InInstrumentPosition { get; set; }
 
+    internal int PlayingInstrumentNumber { get; set; }
+
     internal bool InRepeat { get; set; }
 
     internal void RestartSample(int position = 0)
     {
+        PlayingInstrumentNumber = InstrumentNumber;
         InInstrumentPosition = position;
         InRepeat = false;
     }
@@ -66,6 +69,8 @@ public record TrackData
     ///     Vibrato speed
     /// </summary>
     public int VibratoSpeed { get; set; }
+
+    internal int VibratoPhase { get; set; }
 
     /// <summary>
     ///     Vibrato depth

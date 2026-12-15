@@ -10,7 +10,7 @@ internal static class PlayerHarness
     public const int SampleRate = 44100;
 
     /// <summary>
-    ///     Délka jednoho ticku ve snímcích při výchozím tempu 125 BPM a 44 100 Hz (tick trvá 2,5 / BPM sekundy).
+    ///     Počet celých snímků prvního kroku ProTrackeru při 125 BPM a 44 100 Hz.
     /// </summary>
     public const int FramesPerTickAt125Bpm = 882;
 
@@ -50,7 +50,7 @@ internal static class PlayerHarness
     }
 
     /// <summary>
-    ///     Vyrenderuje celé ticky při výchozím tempu; po návratu jsou zpracované efekty ticků 0 až ticks - 1.
+    ///     Vyrenderuje bloky po 882 snímcích. Pro měření přesných hranic kroků použij RenderFrames.
     /// </summary>
     public static byte[] RenderTicks(ModPlay player, int ticks)
     {

@@ -15,6 +15,8 @@ public record NoteData
     /// </summary>
     public int Period { get; set; }
 
+    internal int LaxityTuningStep { get; set; }
+
     /// <summary>
     ///     This effectively stores the frequency to play the sample, although it's actually an index into PeriodTable.
     /// </summary>

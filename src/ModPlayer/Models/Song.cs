@@ -2,6 +2,8 @@
 
 public record Song
 {
+    internal EffectTiming Timing { get; set; } = EffectTiming.ProTracker;
+
     public string Mark { get; internal set; }
     public string Name { get; internal set; }
     public int NumberOfTracks { get; internal set; }

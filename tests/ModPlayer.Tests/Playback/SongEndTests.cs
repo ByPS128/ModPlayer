@@ -6,7 +6,7 @@ namespace ModPlayer.Tests.Playback;
 public sealed class SongEndTests
 {
     private const int TicksPerPattern = 64 * 6;
-    private const double PatternSeconds = 64 * 0.12;
+    private const double PatternSeconds = 64 * 6 * 14188 / 709379.0;
 
     // Výchozí chování je opakovat skladbu dokola, jak přehrávač hrál vždycky (rozhodnutí R21).
     [Fact]
@@ -61,7 +61,7 @@ public sealed class SongEndTests
 
         var snapshot = player.GetPlaybackSnapshot()!;
         snapshot.Order.Should().Be(1);
-        snapshot.SongTime.TotalSeconds.Should().BeApproximately(PatternSeconds, 1e-9);
+        snapshot.SongTime.TotalSeconds.Should().BeApproximately(PatternSeconds, 0.5e-7);
     }
 
     // Smyčka E6x se opakuje i bez opakování skladby. Chrání skladby se smyčkami v patternu před předčasným koncem.
@@ -108,7 +108,7 @@ public sealed class SongEndTests
         player.JumpToOrder(2);
         PlayerHarness.RenderTicks(player, 1);
 
-        player.GetPlaybackSnapshot()!.SongTime.TotalSeconds.Should().BeApproximately(2 * PatternSeconds, 1e-9);
+        player.GetPlaybackSnapshot()!.SongTime.TotalSeconds.Should().BeApproximately(2 * PatternSeconds, 0.5e-7);
     }
 
     // Skladba s jedním nástrojem, který zní pořád (smyčka přes celý vzorek), aby šlo poznat ticho po konci.
