@@ -46,7 +46,7 @@ Referenční chování MODu je dohledatelné v metodách retrigNote a noteDelay.
 
 Porovnáno 27 160 dvojic řádek–kanál, celkem 156 800 dvojic krok–kanál. Referencí je emulovaný kód dema. V každém kroku se kontrolovala hlasitost uprostřed kroku, perioda jen při nenulové hlasitosti na obou stranách. Ve všech 12 kanálech vyšlo nula rozdílů obou registrů. Čas zvuku se pro porovnání zarovnal samostatně na začátek každého řádku.
 
-Tabulka uvádí počet aktivních řádků s rozdílem efektivní amplitudy alespoň 6 dB před a po opravě. Poslední sloupec je medián korelace průběhu po opravě při posunu nejvýše 88 vzorků.
+Tabulka uvádí počet aktivních řádků s rozdílem efektivní amplitudy alespoň 6 dB před a po opravě. Poslední sloupec je medián korelace průběhu po opravě při posunu nejvýše 88 vzorků. Dřívější amplitudy a korelace pro Part2 vycházely z chybně vyříznutých vzorků v obou přehrávačích. Nové měření pro tuto skladbu je níže.
 
 | Skladba | Kanál | Před | Po | Korelace |
 |---|---:|---:|---:|---:|
@@ -58,14 +58,10 @@ Tabulka uvádí počet aktivních řádků s rozdílem efektivní amplitudy ales
 | checknobankh | 2 | 91 | 0 | 0,950 |
 | checknobankh | 3 | 65 | 4 | 0,915 |
 | checknobankh | 4 | 80 | 1 | 0,955 |
-| Part2 | 1 | 80 | 12 | 0,699 |
-| Part2 | 2 | 135 | 18 | 0,827 |
-| Part2 | 3 | 27 | 12 | 0,898 |
-| Part2 | 4 | 111 | 9 | 0,756 |
 
 Společné opravy pokrývají velikost posunu hlasitosti a 64krokovou fázi vibrata. Jen UNIC má vlastní jemné ladění dle původní tabulky na $138c, odpočítávání fáze arpeggia, průběžné zpracování efektů při EEx a časování zápisu periody na řádku bez nové noty. Při rychlosti 6 trvá EE2 u UNIC 12 kroků, u MODu 18. Automatický test ověřuje obě větve.
 
-Zbývající odchylky mají měřitelně různý průběh. V checknobankh na pozici 32, řádku 1 a kanálu 1 činí dozvuk po C00 v referenci jen 14 vzorků nad amplitudou 32. V Part2 na pozici 1, řádku 6 a kanálu 1 má reference signál až od vzorku 5023, náš kanál je po celý řádek tichý. K odlišení zpoždění DMA, polohy ve vzorku a vyhlazení výstupu porovnat zápisy adresy a délky vzorku s jeho skutečnou pozicí kolem těchto dvou událostí. Dále má smysl odděleně ověřit časovač CIA pouze pro Laxity. Začátek posledního řádku Part2 se liší o 20 151 vzorků při 44,1 kHz.
+V checknobankh na pozici 32, řádku 1 a kanálu 1 činí dozvuk po C00 v referenci jen 14 vzorků nad amplitudou 32. Před opravou časovače začínal poslední řádek Part2 s rozdílem 20 151 snímků při 44,1 kHz.
 
 ## Časová základna přehrávání
 
@@ -75,8 +71,42 @@ ProTracker nastavuje čítač celočíselným dělením 1773447 / BPM. Přeruše
 
 Automatické testy porovnávají konec každé ze čtyř skladeb s počtem snímků z emulace při 44,1 kHz. Po zaokrouhlení vychází Intro 10 774 019, checknobankh 11 190 104, Part2 12 665 392 a HiddenPart 2 063 634. U HiddenPart se při skutečném čtení zvuku kontroluje také začátek posledního řádku a fáze po ručním skoku.
 
-## Poloha vzorku v Part2
+## Jak z diskety A sestavit Part2
 
-Kanál 1 na pozici 1, řádku 6. Při 44,1 kHz začíná referenční řádek na výstupním snímku 367494. Původní směšovač nevydal v jeho 5300 snímcích žádný vzorek s absolutní amplitudou nad 32. Po přechodu z 10 na 32 zlomkových bitů a zaokrouhlení přírůstku se první takový vzorek objevil na indexu 5001, reference jej má na 5023.
+Obraz ADF s kontrolním součtem uvedeným výše obsahuje skladbu ve dvou částech. Obě horní meze jsou vynechané.
 
-Poslední spuštění DMA tohoto kanálu před měřeným místem je v referenci na snímku 60090, vypnutí na 60071. V kontrolním průchodu stejnými zápisy jsme posunuli pouze toto zapnutí na 60071; nástup v referenci se posunul z 5023 na 5004. Proto ModPlayer při startu vzorku u Laxity zohledňuje prodlevu rutiny Kefrens odpovídající intervalu $137 hodin CIA. Finální výstup má nástup na 5021. Zbývající dva snímky vyjadřují rozdíl u měřeného prahu amplitudy, nikoli odhad přesnosti pro celou skladbu.
+| Začátek na disketě | Konec na disketě | Počet bajtů | Obsah |
+|---|---|---:|---|
+| `0x4F200` | `0x5BE00` | 52 224 | Hlavičky, noty a vzorky až po prvních 1 872 bajtů nástroje 07 |
+| `0xBE400` | `0xD6DCC` | 100 812 | Pokračování nástroje 07 a vzorky dalších nástrojů |
+
+Oba kontrolní součty lze ověřit v Pythonu.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+
+disk = Path("a.adf").read_bytes()
+assert sha256(disk).hexdigest() == "25738c042efdf2202e67a5bd5a40a08766384dfc31a92ed8e248d1b12e26e1e3"
+part2 = disk[0x4F200:0x5BE00] + disk[0xBE400:0xD6DCC]
+assert sha256(part2).hexdigest() == "2e62f139ddf4bca2dd11ec6550e575de24791bb01b1618a4ab0d1fb651da5e88"
+```
+
+Všech 153 036 bajtů výsledku souhlasí s archivní kopií `Kefrens - Desert Dream - Part 2.lax`. Souvislý výřez stejné délky od `0x4F200` měl správné noty, délky nástrojů i dobu přehrávání. Od pozice `0xCC00` v modulu přebíral cizí obsah, celkem se lišil v 98 011 bajtech.
+
+## Zvuk a poloha vzorku v opravené Part2
+
+Původní rutina spuštěná nad opraveným modulem vydala stejných 97 909 zápisů do registrů včetně jejich časů jako při chybném výřezu. Měnily se bajty, které Paula čte ze zadaných adres. Celý výstup ModPlayeru z opravené Part2.unic se při 44 100 Hz, 16 bitech a plném stereu shodoval s výstupem z archivní .lax ve všech 12 665 392 snímcích.
+
+Následující měření používá stejnou metodu jako porovnání jednotlivých kanálů výše. Porovnává aktuální ModPlayer s původní rutinou Kefrens a emulovanou Paulou na všech 2 528 řádcích opravené skladby. Aktivní řádek má efektivní amplitudu alespoň 128 v jednom z obou přehrání.
+
+| Kanál | Aktivní řádky | Řádky s rozdílem alespoň 6 dB | Medián korelace |
+|---|---:|---:|---:|
+| 1 | 2 372 | 0 | 0,991 |
+| 2 | 2 102 | 10 | 0,988 |
+| 3 | 2 298 | 0 | 0,993 |
+| 4 | 2 097 | 1 | 0,985 |
+
+Na kanálu 1 začíná řádek 6 na pozici 1 v referenci na snímku 367 494. V prvním tisíci snímků řádku dosáhne signál poprvé +2 048 na indexu 311 a −2 048 na indexu 775. ModPlayer oba prahy překročí na indexech 308 a 771. V kontrolním přehrání Pauly posun jediného zapnutí DMA ze snímku 60 090 na snímek vypnutí 60 071 posunul překročení prahů na 292 a 755. Rozdíl chrání [test polohy vzorku](../tests/ModPlayer.Tests/Playback/SamplePhaseTests.cs).
+
+Dřívější test na tomto řádku očekával první amplitudu nad 32 na indexu 5 023. Tak dlouhé ticho pocházelo z chybně vyříznutého souboru. V opravené skladbě zní nástroj už na začátku řádku.

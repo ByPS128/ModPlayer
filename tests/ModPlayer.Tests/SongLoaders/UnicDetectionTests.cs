@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using ModPlayer.SongLoaders;
 using ModPlayer.Tests.TestData;
 
@@ -18,6 +19,16 @@ public sealed class UnicDetectionTests
         var song = SongLoader.LoadFromFile(SongFiles.PathOf(relativePath));
 
         song.SourceFormat.Should().Be(UnicFormat);
+    }
+
+    // Kontrolní součet obou úseků diskety A chrání i data vzorků. Chybný souvislý výřez měl platnou hlavičku i noty.
+    [Fact]
+    public void Part2_ContainsBothDiskExtents()
+    {
+        var path = SongFiles.PathOf("TestFiles/LaxityTracker2/Part2.unic");
+        using var module = File.OpenRead(path);
+        var digest = Convert.ToHexString(SHA256.HashData(module));
+        digest.Should().Be("2E62F139DDF4BCA2DD11EC6550E575DE24791BB01B1618A4AB0D1FB651DA5E88");
     }
 
     [Theory]
