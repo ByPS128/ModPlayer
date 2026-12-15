@@ -36,6 +36,7 @@ public sealed class UnicDetectionTests
     // Formáty, které přehrávač neumí, skončí NotSupportedException. Chrání proti UnicLoaderu, který dřív přijal
     // jakýkoli soubor a z cizích dat skládal šum nebo padal na indexech mimo soubor.
     [Theory]
+    [InlineData("TestFiles/LaxityTracker1/take-no-fab by s.l.l.unic")]
     [InlineData("TestFiles/FastTracker2/petit_chose.xm")]
     [InlineData("TestFiles/ScreamTracker3/2nd_pm.s3m")]
     [InlineData("TestFiles/heaven_v4.00.ptm")]
