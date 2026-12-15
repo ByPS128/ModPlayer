@@ -1,3 +1,4 @@
+using ModPlayer.Models;
 using ModPlayer.Tests.TestData;
 
 namespace ModPlayer.Tests.Playback;
@@ -51,6 +52,44 @@ public sealed class EqualizerControlTests
 
         player.EqualizerEnabled = true;
         player.Equalizer.IsActive.Should().BeTrue();
+    }
+
+    // Porovnává stejné místo skladby s vypnutým ekvalizérem při zapnutí uprostřed přehrávání i po návratu
+    // posledního upraveného pásma na nulu. V obou případech musí sedět každý výstupní vzorek.
+    [Theory]
+    [InlineData(8, ChannelsVariation.Stereo)]
+    [InlineData(16, ChannelsVariation.Stereo)]
+    [InlineData(16, ChannelsVariation.StereoPan)]
+    public void FlatEqualizer_DuringPlayback_PreservesStereoOutput(int bitsPerSample, ChannelsVariation channels)
+    {
+        var builder = new SongBuilder()
+            .WithInstrument(1, SongBuilder.SquareWave(64), loopLength: 64)
+            .WithNote(0, 0, period: 428, instrument: 1)
+            .WithNote(0, 1, period: 320, instrument: 1);
+        using var reference = PlayerHarness.Prepare(builder.Build(), bitsPerSample: bitsPerSample, channels: channels);
+        using var playback = PlayerHarness.Prepare(builder.Build(), bitsPerSample: bitsPerSample, channels: channels);
+        reference.SetStereoPan(50);
+        playback.SetStereoPan(50);
+        playback.SetEqualizer(5);
+        playback.EqualizerEnabled = false;
+        PlayerHarness.RenderFrames(reference, 512);
+        PlayerHarness.RenderFrames(playback, 512);
+
+        playback.EqualizerEnabled = true;
+        var expected = PlayerHarness.RenderFrames(reference, 512);
+        expected.Distinct().Should().HaveCountGreaterThan(1);
+        PlayerHarness.RenderFrames(playback, 512).Should().Equal(expected);
+
+        playback.SetEqualizerGain(2, 6f);
+        PlayerHarness.RenderFrames(playback, 512).Should().NotEqual(PlayerHarness.RenderFrames(reference, 512));
+
+        playback.EqualizerEnabled = false;
+        PlayerHarness.RenderFrames(playback, 512).Should().Equal(PlayerHarness.RenderFrames(reference, 512));
+        playback.EqualizerEnabled = true;
+        PlayerHarness.RenderFrames(playback, 512).Should().NotEqual(PlayerHarness.RenderFrames(reference, 512));
+
+        playback.SetEqualizerGain(2, 0f);
+        PlayerHarness.RenderFrames(playback, 512).Should().Equal(PlayerHarness.RenderFrames(reference, 512));
     }
 
     // Zisk pásma, které neexistuje, je chyba volajícího. Chrání proti tichému čtení nesmyslné hodnoty.
