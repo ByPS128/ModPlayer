@@ -48,10 +48,10 @@ public sealed class EqualizerControlTests
         player.SetEqualizer(3);
 
         player.EqualizerEnabled = false;
-        player.Equalizer!.IsActive.Should().BeFalse();
+        player.EqualizerEnabled.Should().BeFalse();
 
         player.EqualizerEnabled = true;
-        player.Equalizer.IsActive.Should().BeTrue();
+        player.EqualizerEnabled.Should().BeTrue();
     }
 
     // Porovnává stejné místo skladby s vypnutým ekvalizérem při zapnutí uprostřed přehrávání i po návratu
@@ -90,6 +90,81 @@ public sealed class EqualizerControlTests
 
         playback.SetEqualizerGain(2, 0f);
         PlayerHarness.RenderFrames(playback, 512).Should().Equal(PlayerHarness.RenderFrames(reference, 512));
+    }
+
+    // Nastavení filtru vyžaduje vzorkovací frekvenci. Chybná posloupnost volání má uvést potřebný krok.
+    [Fact]
+    public void SetEqualizer_BeforePrepare_ReportsRequiredPreparation()
+    {
+        using var unprepared = new ModPlay();
+        var act = () => unprepared.SetEqualizer(5);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*PrepareToPlay*");
+        unprepared.EqualizerBandsCount.Should().Be(0);
+        unprepared.SetEqualizer(0);
+    }
+
+    // Nová skladba musí znít jako na čerstvém přehrávači, se stejnou předvolbou. Zahrnuje opětovné
+    // použití frekvence i přechod přes mez, od které lze přehrát horní pásmo.
+    [Theory]
+    [InlineData(44100, 44100, true)]
+    [InlineData(44100, 22050, true)]
+    [InlineData(22050, 44100, true)]
+    [InlineData(44100, 22050, false)]
+    public void PrepareToPlay_PreservesSettingsAndStartsNewFilters(int firstRate, int nextRate, bool enabled)
+    {
+        var builder = new SongBuilder()
+            .WithInstrument(1, SongBuilder.SquareWave(64), loopLength: 64)
+            .WithNote(0, 0, period: 428, instrument: 1);
+        using var reused = PlayerHarness.Prepare(builder.Build(), sampleRate: firstRate);
+        reused.SetEqualizer(5);
+        reused.SetEqualizerGain(2, 12f);
+        reused.SetEqualizerGain(4, 6f);
+        PlayerHarness.RenderFrames(reused, 1000);
+        reused.EqualizerEnabled = enabled;
+
+        reused.PrepareToPlay(builder.Build(), nextRate, 16, ChannelsVariation.Stereo, 64);
+        reused.EqualizerEnabled.Should().Be(enabled);
+        reused.GetEqualizerGain(2).Should().Be(12f);
+        reused.GetEqualizerGain(4).Should().Be(6f);
+        reused.EqualizerEnabled = true;
+
+        using var fresh = PlayerHarness.Prepare(builder.Build(), sampleRate: nextRate);
+        fresh.SetEqualizer(5);
+        fresh.SetEqualizerGain(2, 12f);
+        fresh.SetEqualizerGain(4, 6f);
+        PlayerHarness.RenderFrames(reused, 2048).Should().Equal(PlayerHarness.RenderFrames(fresh, 2048));
+    }
+
+    // Při zrušení ekvalizéru za chodu musí čtení zvuku i současné ovládání vždy dokončit svůj blok.
+    [Fact]
+    public void SetEqualizer_WhileRenderingAndChangingGain_CompletesAllReads()
+    {
+        var buffer = new byte[128];
+        Parallel.Invoke(
+            () =>
+            {
+                for (var i = 0; i < 50000; i++)
+                {
+                    player.SetEqualizer(5);
+                    player.SetEqualizer(0);
+                }
+            },
+            () =>
+            {
+                for (var i = 0; i < 50000; i++)
+                {
+                    player.SetEqualizerGain(2, 1f);
+                    player.EqualizerEnabled = true;
+                }
+            },
+            () =>
+            {
+                for (var i = 0; i < 5000; i++)
+                {
+                    player.Read(buffer, 0, buffer.Length).Should().Be(buffer.Length);
+                }
+            });
     }
 
     // Zisk pásma, které neexistuje, je chyba volajícího. Chrání proti tichému čtení nesmyslné hodnoty.

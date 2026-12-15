@@ -27,6 +27,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\ModPlayer\ModPlayer.csproj" />
+        <ProjectReference Include="..\..\src\ModPlayer.Cli\ModPlayer.Cli.csproj" />
     </ItemGroup>
 
 </Project>

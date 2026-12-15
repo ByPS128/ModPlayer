@@ -83,6 +83,91 @@ public sealed class EqualizerTests
         chunkedRight.Should().Equal(right);
     }
 
+    // Pásmo na Nyquistově frekvenci nebo nad ní musí propustit celý signál a uchovat zisk pro jiný výstup.
+    [Theory]
+    [InlineData(11025)]
+    [InlineData(22050)]
+    [InlineData(32000)]
+    [InlineData(40000)]
+    public void SetGain_UnrepresentableBand_PreservesSamplesAndSetting(int sampleRate)
+    {
+        var equalizer = new Equalizer(sampleRate, 5);
+        equalizer.SetGain(4, 12f);
+        var left = Sine(1000, sampleRate, 4096);
+        var right = new int[left.Length];
+        right[0] = 1000;
+        var expectedLeft = left.ToArray();
+        var expectedRight = right.ToArray();
+
+        equalizer.ApplyEqualization(left, right, left.Length);
+
+        left.Should().Equal(expectedLeft);
+        right.Should().Equal(expectedRight);
+        equalizer.GetGain(4).Should().Be(12f);
+    }
+
+    // Po vypnutí a zapnutí nesmí filtr vydat vzorky zvuku z doby před vypnutím.
+    [Fact]
+    public void IsActive_AfterBypass_StartsWithSilentHistory()
+    {
+        var equalizer = new Equalizer(44100, 5);
+        equalizer.SetGain(0, 24f);
+        var left = Enumerable.Repeat(4000, 2048).ToArray();
+        var right = left.ToArray();
+        equalizer.ApplyEqualization(left, right, left.Length);
+
+        equalizer.IsActive = false;
+        Array.Clear(left);
+        Array.Clear(right);
+        equalizer.ApplyEqualization(left, right, left.Length);
+        equalizer.IsActive = true;
+        equalizer.ApplyEqualization(left, right, left.Length);
+
+        left.Should().OnlyContain(sample => sample == 0);
+        right.Should().OnlyContain(sample => sample == 0);
+        equalizer.GetGain(0).Should().Be(24f);
+    }
+
+    // Opakovaný zápis stejného zisku ani opakované zapnutí nesmí přerušit historii filtru.
+    [Fact]
+    public void SetGain_SameSetting_MatchesUninterruptedFilter()
+    {
+        var equalizer = new Equalizer(44100, 5);
+        var reference = new Equalizer(44100, 5);
+        equalizer.SetGain(0, 24f);
+        reference.SetGain(0, 24f);
+        var left = Sine(30, 44100, 2048);
+        var right = left.ToArray();
+        var expectedLeft = left.ToArray();
+        var expectedRight = right.ToArray();
+        reference.ApplyEqualization(expectedLeft, expectedRight, left.Length);
+        equalizer.ApplyEqualization(left, right, left.Length);
+
+        equalizer.SetGain(0, 24f);
+        equalizer.IsActive = true;
+        reference.ApplyEqualization(expectedLeft, expectedRight, left.Length);
+        equalizer.ApplyEqualization(left, right, left.Length);
+
+        left.Should().Equal(expectedLeft);
+        right.Should().Equal(expectedRight);
+    }
+
+    // Neplatný zisk nesmí poškodit běžící filtr ani se objevit v nastavení pásma.
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void SetGain_NonFiniteValue_RejectsChange(float gain)
+    {
+        var equalizer = new Equalizer(44100, 5);
+        equalizer.SetGain(2, 6f);
+
+        var act = () => equalizer.SetGain(2, gain);
+
+        act.Should().Throw<ArgumentOutOfRangeException>().WithParameterName("gain");
+        equalizer.GetGain(2).Should().Be(6f);
+    }
+
     private static int[] Sine(double frequency, int sampleRate, int length)
     {
         return Enumerable.Range(0, length)

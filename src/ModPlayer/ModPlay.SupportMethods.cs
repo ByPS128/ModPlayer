@@ -176,16 +176,21 @@ public sealed partial class ModPlay
 
     public void SetEqualizer(int numberOfBands)
     {
-        if (numberOfBands <= 0)
+        lock (equalizerSetupLock)
         {
-            NumberOfBands = 0;
-            Equalizer = null;
+            if (numberOfBands <= 0)
+            {
+                equalizer = null;
+                return;
+            }
 
-            return;
+            if (WaveFormat is null)
+            {
+                throw new InvalidOperationException("Call PrepareToPlay before setting up the equalizer.");
+            }
+
+            equalizer = new Equalizer(WaveFormat.SampleRate, numberOfBands);
         }
-
-        NumberOfBands = numberOfBands;
-        Equalizer = new Equalizer(WaveFormat.SampleRate, numberOfBands);
     }
 
     /// <inheritdoc />
@@ -203,13 +208,19 @@ public sealed partial class ModPlay
             : 2;
 
         // Set up the kind of waveform data we want
-        WaveFormat = WaveFormat.CreateCustomFormat(
+        var waveFormat = WaveFormat.CreateCustomFormat(
             WaveFormatEncoding.Pcm,
             playbackFrequencyInHz,
             numberOfChannels,
             numberOfChannels * playbackFrequencyInHz * bitsPerSample / 8,
             numberOfChannels * bitsPerSample / 8,
             bitsPerSample);
+
+        lock (equalizerSetupLock)
+        {
+            WaveFormat = waveFormat;
+            equalizer?.PrepareForSong(playbackFrequencyInHz);
+        }
 
         surroundSoundDelay = playbackFrequencyInHz / 44;
 

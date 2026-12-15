@@ -9,6 +9,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="ModPlayer.Tests" />
         <!-- Skladby ze složky Mods přehrávače se do výstupu zkopírují přes referenci. -->
         <ProjectReference Include="..\ModPlayer\ModPlayer.csproj" />
     </ItemGroup>
