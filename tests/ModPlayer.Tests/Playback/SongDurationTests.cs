@@ -5,7 +5,7 @@ namespace ModPlayer.Tests.Playback;
 public sealed class SongDurationTests
 {
     // Řádek při výchozím speed 6 a tempu 125 BPM trvá 6 × 0,02 s.
-    private const double RowSeconds = 0.12;
+    private const double RowSeconds = 6 * 14188 / 709379.0;
 
     // Skladba bez skoků trvá do konce seznamu orderů. Chrání základní výpočet délky pro ukazatel průběhu.
     [Fact]
@@ -13,7 +13,7 @@ public sealed class SongDurationTests
     {
         var player = PlayerHarness.Prepare(new SongBuilder().WithOrders(0, 1).Build());
 
-        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately(128 * RowSeconds, 1e-9);
+        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately(128 * RowSeconds, 0.5e-7);
     }
 
     // Tempo nastavené efektem Fxx platí od dalšího ticku, stejně jako při přehrávání. Chrání shodu délky se
@@ -25,7 +25,8 @@ public sealed class SongDurationTests
 
         var player = PlayerHarness.Prepare(song);
 
-        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately(0.02 + (64 * 6 - 1) * 0.01, 1e-9);
+        var seconds = (14188 + (64 * 6 - 1) * 7094) / 709379.0;
+        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately(seconds, 0.5e-7);
     }
 
     // Skladba, která se smyčkou Bxx vrací na už hranou pozici, trvá jeden průchod do návratu. Chrání délku skladeb,
@@ -40,7 +41,7 @@ public sealed class SongDurationTests
 
         var player = PlayerHarness.Prepare(song);
 
-        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((128 + 11) * RowSeconds, 1e-9);
+        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((128 + 11) * RowSeconds, 0.5e-7);
     }
 
     // Skok Dxx na další order dopředu skladbu nekončí. Chrání před příliš krátkou délkou u skladeb s Dxx.
@@ -54,7 +55,7 @@ public sealed class SongDurationTests
 
         var player = PlayerHarness.Prepare(song);
 
-        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((32 + 54) * RowSeconds, 1e-9);
+        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((32 + 54) * RowSeconds, 0.5e-7);
     }
 
     // Opakování smyčkou E6x je součást skladby, ne její konec. Chrání délku skladeb se smyčkami v patternu.
@@ -68,7 +69,7 @@ public sealed class SongDurationTests
 
         var player = PlayerHarness.Prepare(song);
 
-        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((64 + 8) * RowSeconds, 1e-9);
+        player.SongDuration!.Value.TotalSeconds.Should().BeApproximately((64 + 8) * RowSeconds, 0.5e-7);
     }
 
     // Výpočet délky přehraje skladbu nanečisto na kopii. Chrání originál před změnou finetune efektem E5x,

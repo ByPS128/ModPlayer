@@ -40,7 +40,11 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
     private int tick; // Current tick number (there are "speed" ticks between each row)
     private int tickSamplesLeft; // Number of samples left to mix for the current tick
-    private double tickSamplesFraction; // Zlomek vzorku, který zbyl z délek předchozích ticků
+    private long sampleRemainder;
+    private long clockTick;
+    private ITrackerClock clock = new ProTrackerClock();
+    private long[] firstVisitClockTicks = Array.Empty<long>();
+    private long[]? timelineClockTicks;
     private TrackData[] trackData = null!; // Stores info for each track being played
     private IWavePlayer? wavePlayer; // Zvukový výstup, který přehrávání spustil; Stop ho zastaví a uvolní
     private readonly Func<IWavePlayer> wavePlayerFactory;
@@ -292,7 +296,6 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 if (hasEnded is false)
                 {
                     // Délka ticku z aktuálního tempa; změna tempa efektem Fxx v tomto ticku platí až od dalšího.
-                    tickSamplesLeft = NextTickSamples();
                     ProcessTick(outputFrames + currentPositionInOutputBuffer);
                 }
             }
@@ -539,7 +542,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
     private void ProcessTick(long outputFrame)
     {
         // Délka ticku podle tempa před zpracováním; Fxx v tomto ticku platí až od dalšího.
-        var tickSeconds = TickSeconds();
+        var tempoAtTickStart = beatsPerMinute;
 
         // If we're on tick 0 then update the row
         if (tick == 0)
@@ -571,7 +574,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        songTime += tickSeconds;
+        var cycles = clock.GetTickCycles(tempoAtTickStart, clockTick++);
+        songTime += (double) cycles / ITrackerClock.CyclesPerSecond;
+        // Stejný interval pro čas skladby i zvuk. Celočíselný zbytek zabrání kumulaci zaokrouhlení.
+        sampleRemainder += (long) WaveFormat.SampleRate * cycles;
+        tickSamplesLeft = (int) (sampleRemainder / ITrackerClock.CyclesPerSecond);
+        sampleRemainder %= ITrackerClock.CyclesPerSecond;
 
         // Move on to next tick
         tick++;
@@ -605,6 +613,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         positionJumped = false;
         if (isVisited is false)
         {
+            firstVisitClockTicks[position] = clockTick;
             firstVisitTimes[position] = songTime;
             firstVisitSpeeds[position] = speed;
             firstVisitTempos[position] = beatsPerMinute;

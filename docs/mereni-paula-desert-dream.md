@@ -63,3 +63,11 @@ Tabulka uvádí počet aktivních řádků s rozdílem efektivní amplitudy ales
 Společné opravy pokrývají velikost posunu hlasitosti a 64krokovou fázi vibrata. Jen UNIC má vlastní jemné ladění dle původní tabulky na $138c, odpočítávání fáze arpeggia, průběžné zpracování efektů při EEx a časování zápisu periody na řádku bez nové noty. Při rychlosti 6 trvá EE2 u UNIC 12 kroků, u MODu 18. Automatický test ověřuje obě větve.
 
 Zbývající odchylky mají měřitelně různý průběh. V checknobankh na pozici 32, řádku 1 a kanálu 1 činí dozvuk po C00 v referenci jen 14 vzorků nad amplitudou 32. V Part2 na pozici 1, řádku 6 a kanálu 1 má reference signál až od vzorku 5023, náš kanál je po celý řádek tichý. K odlišení zpoždění DMA, polohy ve vzorku a vyhlazení výstupu porovnat zápisy adresy a délky vzorku s jeho skutečnou pozicí kolem těchto dvou událostí. Dále má smysl odděleně ověřit časovač CIA pouze pro Laxity. Začátek posledního řádku Part2 se liší o 20 151 vzorků při 44,1 kHz.
+
+## Časová základna přehrávání
+
+Při přípravě skladby se vybere časovač podle formátu. Každý skutečně přehrávaný krok určí jeho délku jednou, v celých cyklech PAL CIA (709379 Hz). Z téže hodnoty se odvodí čas skladby i počet výstupních snímků. Zbytek dělení při převodu na snímky se přenáší do dalšího kroku. Průchod pro výpočet délky má vlastní přehrávač i pořadové číslo kroku. Při ručním skoku na známou pozici se obnoví fáze časovače i zlomek snímku.
+
+ProTracker nastavuje čítač celočíselným dělením 1773447 / BPM. Přerušení nastane až při podtečení, jeden interval proto trvá o cyklus víc. Laxity používá změřenou posloupnost hodnot z rutiny Kefrens. Podrobný výpočet je česky u obou implementací v ITrackerClock.cs.
+
+Automatické testy porovnávají konec každé ze čtyř skladeb s počtem snímků z emulace při 44,1 kHz. Po zaokrouhlení vychází Intro 10 774 019, checknobankh 11 190 104, Part2 12 665 392 a HiddenPart 2 063 634. U HiddenPart se při skutečném čtení zvuku kontroluje také začátek posledního řádku a fáze po ručním skoku.
