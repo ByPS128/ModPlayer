@@ -550,6 +550,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             if (patternDelay > 0)
             {
                 patternDelay--;
+                if (song.UsesProTrackerReplay)
+                {
+                    UpdateEffects();
+                }
             }
             else
             {
@@ -771,7 +775,15 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                     if (note.Period > 0)
                     {
-                        trackData[track].Porta = note.Period - note.LaxityTuningStep * song.Instruments[instrumentNumber].FineTune;
+                        var fineTune = song.Instruments[instrumentNumber].FineTune;
+                        trackData[track].Porta = song.UsesProTrackerReplay && note.Period is >= 113 and <= 856
+                            ? SongConstants.TonePortamentoTarget(note.Period, fineTune)
+                            : note.Period - note.LaxityTuningStep * fineTune;
+                        trackData[track].PortaSlidesUp = trackData[track].Period_tuned > trackData[track].Porta;
+                        if (song.UsesProTrackerReplay && trackData[track].Period_tuned == trackData[track].Porta)
+                        {
+                            trackData[track].Porta = 0;
+                        }
                     }
 
                     if (effectParameters > 0 && effect == 0x3)
@@ -895,12 +907,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Fine porta up
                         case 0x01:
-                            trackData[track].Period_tuned -= effectParameterY;
+                            SlidePeriod(track, effectParameterY, up: true);
                             break;
 
                         // Fine porta down
                         case 0x02:
-                            trackData[track].Period_tuned += effectParameterY;
+                            SlidePeriod(track, effectParameterY, up: false);
                             break;
 
                         // Glissando 
@@ -1047,6 +1059,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                     // Hranice speed a tempa je 0x20 včetně jako v Impulse Trackeru a ModPlugu (ProTracker 2 bere F20
                     // jako 32 BPM). Starší skladby používají F20 jako pomlku na jeden řádek; s tempem 32 BPM by zbytek
                     // skladby hrál 3,9× pomaleji (klisje.mod, rozhodnutí R34 podle nahrávky z Impulse Trackeru).
+                    if (effectParameters == 0 && song.UsesProTrackerReplay)
+                    {
+                        hasEnded = true;
+                        return;
+                    }
+
                     if (effectParameters <= 0x20)
                     {
                         speed = note.EffectParameters;
@@ -1066,7 +1084,9 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             }
 
             // If we have something playing then set the frequency
-            var writePeriod = song.Timing != EffectTiming.Laxity || (period > 0 && effect is not (3 or 5));
+            var writePeriod = song.Timing == EffectTiming.Laxity
+                ? period > 0 && effect is not (3 or 5)
+                : !song.UsesProTrackerReplay || period > 0 || effect != 0xC;
             if (writePeriod && !deferTrigger && trackData[track].Period_tuned > 0)
             {
                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
@@ -1126,27 +1146,24 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                         var step = song.Timing == EffectTiming.Laxity
                             ? (((extendedRowTicks ?? speed) - tick) & 31) % 3
                             : tick % 3;
-                        switch (step)
+                        if (step != 0)
                         {
-                            case 0:
-                                period = trackData[track].Period_tuned;
-                                break;
-                            case 1:
-                                var periodIndex1 = trackData[track].PeriodIndex + effectParameterX + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
-                                if (periodIndex1 >= 0 && periodIndex1 < SongConstants.ProTrackerPeriods.Length)
+                            var offset = step == 1
+                                ? effectParameterX
+                                : effectParameterY;
+                            var fineTune = song.Instruments[trackData[track].InstrumentNumber].FineTune;
+                            if (song.UsesProTrackerReplay && period is >= 113 and <= 907)
+                            {
+                                period = SongConstants.ArpeggioPeriod(period, fineTune, offset);
+                            }
+                            else
+                            {
+                                var index = trackData[track].PeriodIndex + offset + fineTune * 84;
+                                if (index >= 0 && index < SongConstants.ProTrackerPeriods.Length)
                                 {
-                                    period = SongConstants.ProTrackerPeriods[periodIndex1];
+                                    period = SongConstants.ProTrackerPeriods[index];
                                 }
-
-                                break;
-                            case 2:
-                                var periodIndex2 = trackData[track].PeriodIndex + effectParameterY + song.Instruments[trackData[track].InstrumentNumber].FineTune * 84;
-                                if (periodIndex2 >= 0 && periodIndex2 < SongConstants.ProTrackerPeriods.Length)
-                                {
-                                    period = SongConstants.ProTrackerPeriods[periodIndex2];
-                                }
-
-                                break;
+                            }
                         }
 
                         trackData[track].FrequencyInHz = Period2Frequency(period);
@@ -1156,13 +1173,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Porta up
                 case 0x01:
-                    trackData[track].Period_tuned -= effectParameters; // subtract freq
+                    SlidePeriod(track, effectParameters, up: true);
                     trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                     break;
 
                 // Porta down
                 case 0x02:
-                    trackData[track].Period_tuned += effectParameters; // add freq
+                    SlidePeriod(track, effectParameters, up: false);
                     trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                     break;
 
@@ -1215,7 +1232,12 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                 // Set Volume
                 case 0x0C:
-                    break; // note effect
+                    if (song.UsesProTrackerReplay && trackData[track].Period_tuned > 0)
+                    {
+                        trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+                    }
+
+                    break;
 
                 // Pattern Break
                 case 0x0D:
@@ -1225,6 +1247,17 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 case 0x0E:
                     switch (effectParameterX)
                     {
+                        // Při EEx se v opakované skupině provádějí efekty i v kroku nula.
+                        case 0xA when tick == 0:
+                            SlideVolume(track, effectParameterY);
+                            trackData[track].MixVolume = trackData[track].Volume;
+                            break;
+
+                        case 0xB when tick == 0:
+                            SlideVolume(track, -effectParameterY);
+                            trackData[track].MixVolume = trackData[track].Volume;
+                            break;
+
                         // Retrig note
                         case 0x9:
                             // E90 notu nikdy znovu nespouští; bez této kontroly by modulo dělilo nulou.
@@ -1249,12 +1282,13 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
 
                         // Delay note
                         case 0xD:
-                            if (trackData[track].Period_tuned > 0)
+                            var triggerTick = (extendedRowTicks ?? speed) - speed + effectParameterY;
+                            if ((!song.UsesProTrackerReplay || tick == triggerTick) && trackData[track].Period_tuned > 0)
                             {
                                 trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
                             }
 
-                            if (tick == (extendedRowTicks ?? speed) - speed + effectParameterY && song.Timing.TriggerDelayedNote(note.Period > 0))
+                            if (tick == triggerTick && song.Timing.TriggerDelayedNote(note.Period > 0))
                             {
                                 trackData[track].MixVolume = trackData[track].Volume;
                                 trackData[track].RestartSample();
@@ -1314,6 +1348,21 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         channel.VibratoPhase = (phase + channel.VibratoSpeed) & 63;
     }
 
+    private void SlidePeriod(int track, int amount, bool up)
+    {
+        var channel = trackData[track];
+        var period = channel.Period_tuned + (up ? -amount : amount);
+        if (song.UsesProTrackerReplay)
+        {
+            // 2.3D porovnává spodních 12 bitů a omezuje jen mez ve směru skluzu.
+            period = up
+                ? Math.Max(113, period & 0xFFF)
+                : Math.Min(856, period & 0xFFF);
+        }
+
+        channel.Period_tuned = period;
+    }
+
     private void DoPorta(int track)
     {
         if (trackData[track].Porta <= 0 || trackData[track].Period_tuned == trackData[track].Porta)
@@ -1321,7 +1370,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
             return;
         }
 
-        if (trackData[track].Period_tuned < trackData[track].Porta)
+        var slidesUp = !song.UsesProTrackerReplay
+            ? trackData[track].Period_tuned > trackData[track].Porta
+            : trackData[track].PortaSlidesUp;
+        if (!slidesUp)
         {
             trackData[track].Period_tuned += trackData[track].PortaSpeed;
             if (trackData[track].Period_tuned > trackData[track].Porta)
@@ -1329,7 +1381,7 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
                 trackData[track].Period_tuned = trackData[track].Porta;
             }
         }
-        else if (trackData[track].Period_tuned > trackData[track].Porta)
+        else
         {
             trackData[track].Period_tuned -= trackData[track].PortaSpeed;
             if (trackData[track].Period_tuned < trackData[track].Porta)
@@ -1339,6 +1391,10 @@ public sealed partial class ModPlay : IModPlayer, IWaveProvider, IDisposable
         }
 
         trackData[track].FrequencyInHz = Period2Frequency(trackData[track].Period_tuned);
+        if (song.UsesProTrackerReplay && trackData[track].Period_tuned == trackData[track].Porta)
+        {
+            trackData[track].Porta = 0;
+        }
     }
 
     private void SlideVolume(int track, int amount)

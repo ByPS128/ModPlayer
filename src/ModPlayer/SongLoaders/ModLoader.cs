@@ -78,7 +78,7 @@ public class ModLoader : Loaderbase, ISongLoader
 
             // Read remaining info about instrument
             song.Instruments[i].Length = ReadAmigaWord(songData, ref index);
-            song.Instruments[i].FineTune = songData[index++];
+            song.Instruments[i].FineTune = songData[index++] & 15;
             if (song.Instruments[i].FineTune > 7)
             {
                 song.Instruments[i].FineTune -= 16;
@@ -160,7 +160,14 @@ public class ModLoader : Loaderbase, ISongLoader
         if (period != 0)
         {
             noteData.Period = period;
-            if (SongConstants.PeriodsIndex.TryGetValue(period, out var periodIndex))
+            // Běžnou notu hledá originál nejprve v základním ladění; stejná perioda může
+            // být i v jiné ladicí tabulce. Finetune nástroje se přičte až při přehrávání.
+            if (song.UsesProTrackerReplay && period is >= 113 and <= 856)
+            {
+                var start = SongConstants.NeutralBankStart;
+                noteData.PeriodIndex = start + SongConstants.FindNote(period, start);
+            }
+            else if (SongConstants.PeriodsIndex.TryGetValue(period, out var periodIndex))
             {
                 noteData.PeriodIndex = periodIndex;
             }

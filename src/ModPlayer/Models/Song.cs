@@ -2,6 +2,8 @@
 
 public record Song
 {
+    internal bool UsesProTrackerReplay => Mark is "M.K." or "M!K!" && Timing == EffectTiming.ProTracker;
+
     internal EffectTiming Timing { get; set; } = EffectTiming.ProTracker;
 
     public string Mark { get; internal set; }

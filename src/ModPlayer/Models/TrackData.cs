@@ -60,6 +60,8 @@ public record TrackData
     /// </summary>
     public int Porta { get; set; }
 
+    internal bool PortaSlidesUp { get; set; }
+
     /// <summary>
     ///     The speed at which to porta
     /// </summary>

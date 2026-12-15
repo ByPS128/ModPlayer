@@ -12,6 +12,65 @@ public static class SongConstants
         PeriodsIndex = CreatePeriodIndex();
     }
 
+    // Tři původní oktávy začínají po dvou rozšířených oktávách v každé ladicí tabulce.
+    internal static int TonePortamentoTarget(int period, int fineTune)
+    {
+        var start = (8 + fineTune) * 84 + 24;
+        var note = FindNote(period, start);
+
+        if (fineTune < 0 && note > 0)
+        {
+            note--;
+        }
+
+        return note == 36
+            ? 0
+            : ProTrackerPeriods[start + note];
+    }
+
+    internal static int ArpeggioPeriod(int period, int fineTune, int offset)
+    {
+        var start = (8 + fineTune) * 84 + 24;
+        var note = FindNote(period, start);
+
+        // Tabulky originálu mají 36 not a koncovou nulu. Přesah pokračuje do dalšího ladění.
+        note += offset;
+        if (note == 36)
+        {
+            return 0;
+        }
+
+        if (note > 36)
+        {
+            if (fineTune == -1)
+            {
+                // Poslední banka: editor 2.3D čte následující slova přímo za tabulkou.
+                ReadOnlySpan<ushort> overflow = [774, 1800, 2314, 3087, 4113, 4627, 5400, 6426, 6940, 7713, 8739, 9253, 24625, 12851, 13365];
+                return overflow[note - 37];
+            }
+
+            var nextTuning = fineTune == 7
+                ? -8
+                : fineTune + 1;
+            return ProTrackerPeriods[(8 + nextTuning) * 84 + 24 + note - 37];
+        }
+
+        return ProTrackerPeriods[start + note];
+    }
+
+    internal const int NeutralBankStart = 8 * 84 + 24;
+
+    internal static int FindNote(int period, int start)
+    {
+        var note = 0;
+        while (note < 36 && period < ProTrackerPeriods[start + note])
+        {
+            note++;
+        }
+
+        return note;
+    }
+
     /// <summary>
     ///     Creates a quick seek and get index by period.
     /// </summary>
