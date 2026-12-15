@@ -51,4 +51,8 @@ public readonly record struct ChannelSnapshot(
     int Volume,
     bool IsOn,
     int LoopRow,
-    int LoopCount);
+    int LoopCount)
+{
+    /// <summary>Perioda po ladění a portamentu, před vibratem či arpeggiem.</summary>
+    public int BasePeriod { get; init; }
+}

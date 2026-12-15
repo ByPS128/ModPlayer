@@ -90,7 +90,7 @@ internal sealed class PlayerView : View
         DrawHeader(song, snapshot, width);
         var y = HeaderHeight + 1;
         DrawChannels(song, snapshot, visibleChannels, y);
-        y += 2 + ScopeHeight;
+        y += 3 + ScopeHeight;
         Put(0, y, new string('─', channelsWidth), Palette.Dim);
         y++;
 
@@ -296,6 +296,7 @@ internal sealed class PlayerView : View
     {
         var player = session.Player;
         var fullScale = ChannelScope.FullScale(player.MasterVolume);
+        Put(0, y + 2 + ScopeHeight, "Per", Palette.Label);
         for (var i = 0; i < visibleChannels; i++)
         {
             var track = firstChannel + i;
@@ -326,6 +327,15 @@ internal sealed class PlayerView : View
             for (var line = 0; line < lines.Length; line++)
             {
                 Put(x, y + 2 + line, lines[line], isOn ? Palette.Scope : Palette.Dim);
+            }
+
+            if (snapshot is not null)
+            {
+                var channel = snapshot.Channels[track];
+                var periods = channel.BasePeriod == channel.Period
+                    ? channel.Period.ToString()
+                    : $"{channel.BasePeriod}→{channel.Period}";
+                Put(x, y + 2 + ScopeHeight, DisplayText.Fit(periods, PatternCellFormatter.CellWidth), Palette.Value);
             }
         }
 
