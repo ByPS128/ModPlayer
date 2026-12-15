@@ -4,45 +4,47 @@ public class Equalizer
 {
     private readonly int sampleRate;
 
-    // Filtr si pamatuje předchozí vzorky, proto má každý kanál vlastní sadu; se společnou sadou by se do jednoho
-    // kanálu promítal druhý.
-    private readonly BiQuadFilter[] leftFilters;
-    private readonly BiQuadFilter[] rightFilters;
+    // Pásmo na 0 dB nepotřebuje filtr. Každý kanál aktivního pásma má vlastní historii vzorků.
+    private sealed record Band(float Gain, BiQuadFilter Left, BiQuadFilter Right);
 
-    // Zisky pásem v dB; filtr samotný je zpátky nevydá a UI je potřebuje pro posuvníky.
-    private readonly float[] gains;
+    private readonly Band?[] bands;
+    private volatile Band[] activeBands = [];
+    private volatile bool isActive = true;
 
-    public bool IsActive { get; set; }
+    public bool IsActive
+    {
+        get => isActive;
+        set => isActive = value;
+    }
 
     /// <summary>
     ///     Počet pásem ekvalizéru.
     /// </summary>
-    public int BandsCount => gains.Length;
+    public int BandsCount => bands.Length;
 
     public Equalizer(int sampleRate, int numberOfBands)
     {
-        IsActive = true;
         this.sampleRate = sampleRate;
-        leftFilters = new BiQuadFilter[numberOfBands];
-        rightFilters = new BiQuadFilter[numberOfBands];
-        gains = new float[numberOfBands];
-
-        // Inicializace filtrů s neutrálním ziskem (0 dB)
-        for (var i = 0; i < numberOfBands; i++)
-        {
-            SetBandFilters(i, 0f);
-        }
+        bands = new Band?[numberOfBands];
     }
 
     // Nastavení zisku pro pásmo
     public void SetGain(int bandIndex, float gain)
     {
-        if (bandIndex < 0 || bandIndex >= leftFilters.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
-        }
+        var frequency = GetBandFrequency(bandIndex);
+        var band = gain == 0f
+            ? null
+            : new Band(
+                gain,
+                BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain),
+                BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain));
 
-        SetBandFilters(bandIndex, gain);
+        // Vlákno zvuku převezme celou sadu až na začátku bloku. Filtry ostatních pásem si zachovají historii.
+        lock (bands)
+        {
+            bands[bandIndex] = band;
+            activeBands = bands.OfType<Band>().ToArray();
+        }
     }
 
     /// <summary>
@@ -50,12 +52,15 @@ public class Equalizer
     /// </summary>
     public float GetGain(int bandIndex)
     {
-        if (bandIndex < 0 || bandIndex >= gains.Length)
+        if (bandIndex < 0 || bandIndex >= bands.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
 
-        return gains[bandIndex];
+        lock (bands)
+        {
+            return bands[bandIndex]?.Gain ?? 0f;
+        }
     }
 
     /// <summary>
@@ -63,92 +68,39 @@ public class Equalizer
     /// </summary>
     public float GetBandFrequency(int bandIndex)
     {
-        if (bandIndex < 0 || bandIndex >= gains.Length)
+        if (bandIndex < 0 || bandIndex >= bands.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(bandIndex), "Invalid band index.");
         }
 
-        return GetFrequencyForBand(bandIndex, gains.Length);
+        return GetFrequencyForBand(bandIndex, bands.Length);
     }
 
-    // Filtry pásma se navrhují pro vzorkovací frekvenci přehrávače, jinak by pásmo leželo jinde, než má.
-    // Vlákno zvuku čte filtry souběžně: nový filtr se proto celý sestaví a teprve pak se vymění reference.
-    private void SetBandFilters(int bandIndex, float gain)
-    {
-        var frequency = GetFrequencyForBand(bandIndex, leftFilters.Length);
-        leftFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
-        rightFilters[bandIndex] = BiQuadFilter.PeakingEQ(sampleRate, frequency, 0.7f, gain);
-        gains[bandIndex] = gain;
-    }
-
-    // Aplikace ekvalizéru na buffer
-    // public void ApplyEqualization(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount)
-    // {
-    //     if (IsActive is false)
-    //     {
-    //         return;
-    //     }
-    //
-    //     for (int i = 0; i < samplesCount; i++)
-    //     {
-    //         float leftSample = leftChannelBuffer[i];
-    //         float rightSample = rightChannelBuffer[i];
-    //
-    //         // Aplikace filtrů na vzorky
-    //         for (int j = 0; j < _filters.Length; j++)
-    //         {
-    //             leftSample = _filters[j].Transform(leftSample);
-    //             rightSample = _filters[j].Transform(rightSample);
-    //         }
-    //
-    //         leftChannelBuffer[i] = (int)leftSample;
-    //         rightChannelBuffer[i] = (int)rightSample;
-    //     }
-    // }
+    /// <summary>
+    ///     Upraví vzorky obou kanálů podle zisků pásem. Při všech pásmech na 0 dB zůstanou vzorky beze změny.
+    /// </summary>
     public void ApplyEqualization(Span<int> leftChannelBuffer, Span<int> rightChannelBuffer, int samplesCount)
     {
-        if (IsActive is false)
+        var filters = activeBands;
+        if (IsActive is false || filters.Length == 0)
         {
             return;
         }
 
-        var leftTotalGain = 1.0f;
-        var rightTotalGain = 1.0f;
-
-        // Projdeme všechny samply a aplikujeme filtry
         for (var i = 0; i < samplesCount; i++)
         {
             float leftSample = leftChannelBuffer[i];
             float rightSample = rightChannelBuffer[i];
 
-            // Aplikace filtrů na vzorky
-            for (var j = 0; j < leftFilters.Length; j++)
+            foreach (var band in filters)
             {
-                leftSample = leftFilters[j].Transform(leftSample);
-                rightSample = rightFilters[j].Transform(rightSample);
+                leftSample = band.Left.Transform(leftSample);
+                rightSample = band.Right.Transform(rightSample);
             }
 
-            // Uložíme nový výsledek zpět do bufferu
-            leftChannelBuffer[i] = (int) (leftSample * leftTotalGain);
-            rightChannelBuffer[i] = (int) (rightSample * rightTotalGain);
+            leftChannelBuffer[i] = (int) leftSample;
+            rightChannelBuffer[i] = (int) rightSample;
         }
-
-        // Kompenzace hlasitosti (možno upravit podle celkového zesílení/zeslabení)
-        var gainCompensation = CalculateGainCompensation();
-        for (var i = 0; i < samplesCount; i++)
-        {
-            leftChannelBuffer[i] = (int) (leftChannelBuffer[i] * gainCompensation);
-            rightChannelBuffer[i] = (int) (rightChannelBuffer[i] * gainCompensation);
-        }
-    }
-
-// Funkce pro výpočet kompenzace
-    private float CalculateGainCompensation()
-    {
-        // Zde můžete přidat logiku, která bude měřit průměrný zisk filtru
-        // a na základě toho upravit celkový gain
-        // Například můžete snížit výstupní hlasitost, pokud je příliš vysoká.
-        return 0.8f; // Příklad kompenzace hlasitosti, upravte podle potřeby
     }
 
     // Vypočítá frekvenci pro pásmo
