@@ -21,19 +21,21 @@ public sealed class SamplePhaseTests
         }
     }
 
+    // Po více než 300 tisících snímcích od spuštění nástroje mají obě hrany vlny odpovídat referenční Paule.
+    // Odchylka pěti snímků připouští jiné vyhlazení hran, ale odhalí vynechanou 19snímkovou prodlevu DMA.
     [Fact]
-    public void Part2_LongRunningSampleReachesRecordedTransientOnRowSix()
+    public void Part2_LongRunningSampleMatchesPaulaThresholdCrossings()
     {
         var song = SongLoader.LoadFromFile(SongFiles.PathOf("TestFiles/LaxityTracker2/Part2.unic"));
         using var player = PlayerHarness.Prepare(song);
         player.ResamplingEnabled = false;
         player.ChannelSamplesEnabled = true;
-        PlayerHarness.RenderFrames(player, 367494 + 5300);
-        // Posledních 512 snímků řádku, první výrazný vzorek je v referenci na pozici 5023.
-        var samples = new short[512];
+        const int rowStart = 367494;
+        var samples = new short[1000];
+        PlayerHarness.RenderFrames(player, rowStart + samples.Length);
         player.CopyChannelSamples(0, samples);
-        var first = Array.FindIndex(samples, sample => Math.Abs((int) sample) > 32);
-        first.Should().BeInRange(5023 - (5300 - 512) - 5, 5023 - (5300 - 512) + 5);
+        Array.FindIndex(samples, sample => sample >= 2048).Should().BeInRange(311 - 5, 311 + 5);
+        Array.FindIndex(samples, sample => sample <= -2048).Should().BeInRange(775 - 5, 775 + 5);
     }
 
     [Theory]
